@@ -12,10 +12,47 @@ pub fn check_available() -> Result<()> {
         .status();
     match status {
         Ok(_) => Ok(()),
-        Err(_) => bail!(
-            "badread not found on PATH. Install it with: conda install -c conda-forge badread"
-        ),
+        Err(_) => {
+            bail!("badread not found on PATH. Install it with: conda install -c bioconda badread")
+        }
     }
+}
+
+/// Badread's version as (major, minor, patch), or `None` if it cannot be determined.
+///
+/// Used only to decide whether `--threads` can be passed: it arrived in v0.6.0, the
+/// release that also made Badread multi-threaded. An unknown version is treated as old,
+/// so BaitBench degrades to single-threaded rather than failing on an unknown flag.
+pub fn version() -> Option<(u32, u32, u32)> {
+    let out = Command::new("badread").arg("--version").output().ok()?;
+    // Badread v0.4.x printed the version to stdout; be tolerant and check both.
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let digits: String = text
+        .chars()
+        .skip_while(|c| !c.is_ascii_digit())
+        .take_while(|c| c.is_ascii_digit() || *c == '.')
+        .collect();
+    let mut parts = digits.split('.').filter_map(|p| p.parse::<u32>().ok());
+    Some((
+        parts.next()?,
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+    ))
+}
+
+/// Does this Badread support `--threads`?
+///
+/// Badread was rewritten in Rust for v0.5.0 (~11.6x faster single-threaded) and gained
+/// multi-threading in v0.6.0 (~20.6x single-threaded, ~122x at 8 threads). Seeded output
+/// is identical regardless of thread count, so threading costs nothing in
+/// reproducibility — but note v0.6.0 changed its RNG, so reads differ from v0.5.0 and
+/// earlier at the same seed.
+pub fn supports_threads(v: Option<(u32, u32, u32)>) -> bool {
+    matches!(v, Some((major, minor, _)) if major > 0 || minor >= 6)
 }
 
 /// Map a user-facing profile name to badread's
@@ -81,6 +118,7 @@ pub fn run_simulation(
     len_mean: Option<usize>,
     len_sd: Option<usize>,
     identity: Option<&str>,
+    threads: usize,
     glitches: Option<&str>,
     junk_reads: Option<f64>,
     random_reads: Option<f64>,
@@ -112,6 +150,21 @@ pub fn run_simulation(
 
     if let Some(i) = final_identity {
         cmd.arg("--identity").arg(i);
+    }
+    // Only on a Badread that has the flag; older versions reject it outright.
+    if threads > 1 {
+        let v = version();
+        if supports_threads(v) {
+            cmd.arg("--threads").arg(threads.to_string());
+        } else {
+            log::warn!(
+                "badread {} does not support --threads (added in v0.6.0), so read \
+                 simulation will run single-threaded. v0.6.0 is ~20x faster than the \
+                 Python version on one thread and ~122x on eight.",
+                v.map(|(a, b, c)| format!("v{a}.{b}.{c}"))
+                    .unwrap_or_else(|| "(unknown version)".to_string())
+            );
+        }
     }
     if let Some(s) = seed {
         cmd.arg("--seed").arg(s.to_string());

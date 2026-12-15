@@ -15,7 +15,12 @@ dependencies:
   - catch
   # Read simulators (optional: required for --read-simulator art / badread)
   - art_modern>=1.4.0
-  - badread>=0.4.0
+  # >=0.6.0: Badread was rewritten in Rust for v0.5.0 and gained --threads in v0.6.0.
+  # Measured on a BaitBench fragments file (5,000 fragments): Python v0.4.2 231.5 s,
+  # Rust v0.6.0 4.2 s single-threaded (55x), 1.2 s on 8 threads (193x). Older versions
+  # still work — BaitBench detects the version and omits --threads — but are far slower.
+  # It is also a standalone binary now, so it can be dropped on PATH without conda.
+  - badread>=0.6.0
   # R and visualization
   - r-base>=4.2
   - r-ggplot2>=3.4

@@ -323,7 +323,23 @@ applied *after* sequencing, so it doesn't reintroduce the problem.
 
 #### `--read-simulator badread` — ONT / PacBio CLR long reads
 
-Uses [Badread](https://github.com/rrwick/Badread) to simulate long-read sequencing. Requires `badread` on PATH (via conda: `conda install -c conda-forge badread`).
+Uses [Badread](https://github.com/rrwick/Badread) to simulate long-read sequencing.
+Requires `badread` on PATH (`conda install -c bioconda badread`, or drop the standalone
+binary from the releases page on PATH — since v0.5.0 Badread is Rust and needs no Python).
+
+**Use v0.6.0 or newer.** Badread was rewritten in Rust for v0.5.0 and gained `--threads`
+in v0.6.0. Measured on a BaitBench fragments file of 5,000 fragments:
+
+| Badread | time | speedup |
+|---|---|---|
+| v0.4.2 (Python) | 231.5 s | — |
+| v0.6.0, 1 thread | 4.2 s | **55x** |
+| v0.6.0, 8 threads | 1.2 s | **193x** |
+
+BaitBench passes its own `--threads` through, and omits the flag with a warning on older
+versions rather than failing. Seeded output is identical regardless of thread count, so
+threading costs nothing in reproducibility — but note v0.6.0 changed its random number
+generator, so reads differ from v0.5.0 and earlier at the same seed.
 
 `--sequencer-profile` selects the chemistry:
 

@@ -340,6 +340,7 @@ fn execute_badread(args: &SequenceArgs) -> Result<()> {
         args.long_read_length_mean,
         args.long_read_length_sd,
         args.read_identity.as_deref(),
+        args.threads,
         args.badread_glitches.as_deref(),
         args.badread_junk_reads,
         args.badread_random_reads,

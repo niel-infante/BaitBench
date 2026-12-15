@@ -1,14 +1,30 @@
 # badread-lite: native multi-threaded long-read simulation
 
-Scoped 2026-11-25. **Future work — parked 2026-11-26, design settled, not scheduled.**
+**SUPERSEDED 2026-12-15 — do not build this.**
 
-No trigger to start. The question that would have forced it — whether read realism
-affects the validation — was measured and answered no (`parameterisation.md` B0g), so
-nothing is blocked on this. Revisit if a reviewer asks for error-model sensitivity
-analysis, or if a future feature makes read simulation throughput matter.
+Ryan Wick rewrote Badread in Rust himself: v0.5.0 (2026-12-13) and v0.6.0 (2026-12-15),
+the latter adding `--threads`. Measured on a BaitBench fragments file of 5,000
+fragments: Python v0.4.2 231.5 s, Rust v0.6.0 **4.2 s** single-threaded (55x), **1.2 s**
+on 8 threads (193x) — comfortably past anything a reimplementation here would have
+achieved, and maintained upstream by the author.
 
-**If it is built: build design C** (parametric). It is smaller, faster than a faithful
-port, and avoids the licence entirely. Reasoning below.
+What BaitBench did instead (one afternoon, no new code paths): pass `--threads` through
+with a version check, and bump `environment.yml` to `badread>=0.6.0`. The CLI is
+unchanged, and the read headers BaitBench parses are compatible — verified against
+v0.6.0 including the multi-component/chimera case the release notes flagged.
+
+**The licence position is unchanged: Badread is still GPL-3.0 and BaitBench is MIT.**
+So it still cannot be linked into the binary. It does not need to be — BaitBench already
+invokes it as a separate process, which is not a derivative work, the same arrangement
+as `blastn` and `cd-hit-est`. The practical benefit people wanted from vendoring it —
+dropping the Python/conda requirement — arrives anyway, because Badread is now a
+standalone static binary that can simply be put on PATH.
+
+The analysis below is kept for the record: it is why building our own was never started,
+and the measurement in "The question that decides between them" is still the reason the
+gate uses `--read-simulator perfect`.
+
+---
 
 ## The measured problem
 
