@@ -16,16 +16,22 @@
 : "${CROSSLAB:=$HOME/Projects/CrossLab}"
 
 # --- Borrelia burgdorferi limit-of-detection titration -----------------------------
-: "${LOD_DIR:=$CROSSLAB/MTEC_probes/borrelia_LOD}"
-: "${LOD_COUNTS:=$LOD_DIR/LOD_4Path/all_counts.tsv}"
-: "${LOD_COVERAGE:=$LOD_DIR/LOD_4Path/coverage}"
-: "${LOD_TARGETS_BED:=$LOD_DIR/4Path/target_analysis/targets_merged.bed}"
-: "${LOD_PROBES_BLAST:=$LOD_DIR/4Path/target_analysis/probes_blast6.tsv}"
+# Reorganised 2026-12-21: everything for this run now lives under one directory,
+# split into raw/ (the fastqs and run metadata — the only irreplaceable part),
+# real/ (the real-data analysis), and one directory per simulation dive.
+: "${LOD_DIR:=$CROSSLAB/MTEC_runs/borrelia_LOD}"
+: "${LOD_COUNTS:=$LOD_DIR/real/counts/all_counts.tsv}"
+: "${LOD_COVERAGE:=$LOD_DIR/real/coverage}"
+: "${LOD_TARGETS_BED:=$LOD_DIR/real/reference/target_analysis/targets_merged.bed}"
+: "${LOD_PROBES_BLAST:=$LOD_DIR/real/reference/target_analysis/probes_blast6.tsv}"
 : "${MTEC_PROBES:=$CROSSLAB/MTEC_probes/Targets_and_Probes/bacteria_probes.fa}"
 : "${MTEC_TARGETS:=$CROSSLAB/MTEC_probes/Targets_and_Probes/bacteria_targets.fa}"
 : "${REF_4PATH:=$CROSSLAB/MTEC_probes/Data/Refseq/4Path.fa}"
 : "${REF_ISCAP:=$CROSSLAB/MTEC_probes/Data/Refseq/Iscapularis.fa}"
-: "${LOD_SIM_INPUTS:=$CROSSLAB/MTEC_runs/BB_LOD_deep_dive/inputs}"
+: "${LOD_SIM_INPUTS:=$LOD_DIR/dive_2026_12_rework/inputs}"
+# Raw Illumina reads for the LOD series. Everything else under $LOD_DIR is derived
+# from these and can be regenerated; these cannot.
+: "${LOD_READS:=$LOD_DIR/raw/fastq}"
 
 # --- ZymoBIOMICS D6331 mock community (Slizovskiy et al. 2024) ---------------------
 : "${SIMVAL_DIR:=$CROSSLAB/BB_Paper/SimVal}"
@@ -99,7 +105,7 @@ export LOD_CONDITIONS SIMVAL_RUNS NUM_FRAGMENTS
 # compare.py and locus_efficiency.py read these from the environment, so they must be
 # exported, not just set: a child process does not inherit plain shell variables.
 export CROSSLAB LOD_DIR LOD_COUNTS LOD_COVERAGE LOD_TARGETS_BED LOD_PROBES_BLAST
-export MTEC_PROBES MTEC_TARGETS REF_4PATH REF_ISCAP LOD_SIM_INPUTS
+export MTEC_PROBES MTEC_TARGETS REF_4PATH REF_ISCAP LOD_SIM_INPUTS LOD_READS
 export SIMVAL_DIR SIMVAL_GENOMES SIMVAL_GROUPS SIMVAL_SAMPLE SIMVAL_REAL SIMVAL_READS
 export PANELS D6331_COMPOSITION
 export BB VALIDATION_DIR EXPECTED_DIR VALIDATION_OUT

@@ -866,8 +866,9 @@ of the simulation-rework plan.
       should therefore pass a *documented scenario value*, not a fitted one, which is
       also what the flag is for. `simval/run.sh`'s 0.207 was calibrated under the old
       meaning and is simply stale; replace it with the default rather than refit.
-- [ ] **Full 11-condition LOD and all three SimVal replicates**, not the fast subsets.
-      Everything measured so far is 3 LOD conditions and 1 replicate.
+- [x] **Full 11-condition LOD and all three SimVal replicates** (2026-11-24, re-run
+      2026-11-26 after Stage 5 — all gates pass). See B0c and B0d. This was the last
+      prerequisite in section D; all four are now met.
 - [x] **Decide whether `--capture-fraction 0.5` remains a sensible default** — keep it.
       It is mid-range for a knob that now means protocol efficiency, the sweep above
       shows the choice does not affect any shape metric, and no available dataset
