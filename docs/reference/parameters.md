@@ -114,7 +114,19 @@ These calibrate the CT-to-fraction conversion. Only used when `--ct` is specifie
 | Simulate mode | `--simulate-mode` | thermodynamic | `thermodynamic` (per-site occupancy from SantaLucia TNN ΔG) or `simple` (one shared occupancy for every placed probe, no temperature dependency) |
 | Hybridisation temperature | `--hybridization-temperature` | 70.0 | Hybridisation temperature in °C. Only used in thermodynamic mode. |
 | Capture fraction | `--capture-fraction` | 0.5 | Capture efficiency (0.0–1.0): of the fragments carrying enough of a probe's target site, the fraction the probes pull down. A preset over probe concentration — see [Capture efficiency is not output composition](#capture-efficiency-is-not-output-composition). |
-| Background retention | `--background-retention` | 0.001 | Probability that a fragment overlapping no probe is retained anyway. Washing is imperfect; in a library that is mostly off-target this, not capture, supplies most of the background reads, and it sets how much enrichment the capture achieves. |
+| Background retention | `--background-retention` | 0.001 | Probability that a fragment overlapping no probe is retained anyway (`p_ns`). Washing is imperfect; in a library that is mostly off-target this, not capture, supplies most of the background reads, and it sets how much enrichment the capture achieves. Also available on `coverage-curve`. |
+
+**`--capture-fraction` and `--background-retention` are one knob, not two.** To first
+order a fragment is retained with probability `p_ns + f x p_bound`, so scaling both by
+the same factor leaves every composition and enrichment factor unchanged — only total
+yield moves. Read data therefore constrains the **ratio** `f / p_ns` and says nothing
+about the scale. Sweeping capture fraction alone sweeps the numerator; set
+`--background-retention` to move the denominator.
+
+The default of 0.001 is defined in exactly one place in the code
+(`DEFAULT_BACKGROUND_RETENTION`) and **has never been calibrated against a
+measurement**. See [`improvements/wet-lab-to-pin-the-scale.md`](../../improvements/wet-lab-to-pin-the-scale.md)
+for the experiment that would set it.
 | Probe concentration | `--probe-concentration` | 0.13534 (e⁻²) | Concentration driving occupancy, in the arbitrary units absorbed into K. Fixed by default rather than back-solved — see [Why the concentration is fixed](#why-the-concentration-is-fixed). |
 | Solve concentration | `--solve-concentration` | off | Back-solve the concentration to hit `--capture-fraction` instead of using a fixed one. Restores the pre-2026-11 behaviour. |
 | Melting window | `--melting-window` | 10 | Pairs in the cooperative melting unit; occupancy is driven by the least stable window of this length rather than by the whole duplex. 0 uses the whole duplex. |

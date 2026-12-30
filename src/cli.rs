@@ -154,12 +154,18 @@ pub enum Commands {
         #[arg(long, default_value = "0.5")]
         capture_fraction: f64,
 
-        /// Probability that a fragment overlapping no probe is retained anyway.
+        /// Probability that a fragment overlapping no probe is retained anyway
+        /// (default: 0.001).
+        ///
         /// Washing is imperfect, and in a library that is mostly off-target this, not
         /// capture, supplies most of the background reads, and it sets how much
         /// enrichment the capture achieves.
-        #[arg(long, default_value = "0.001")]
-        background_retention: f64,
+        ///
+        /// Only `--capture-fraction` divided by this is identifiable from read data —
+        /// composition is unchanged if both are scaled together — so treat the pair as
+        /// one knob. The default has never been calibrated against a measurement.
+        #[arg(long)]
+        background_retention: Option<f64>,
 
         /// Probe concentration driving occupancy, in the arbitrary units absorbed into
         /// the binding constant K. Defaults to a calibrated constant (e^-2).
@@ -493,12 +499,18 @@ pub enum Commands {
         #[arg(long, default_value = "0.5")]
         capture_fraction: f64,
 
-        /// Probability that a fragment overlapping no probe is retained anyway.
+        /// Probability that a fragment overlapping no probe is retained anyway
+        /// (default: 0.001).
+        ///
         /// Washing is imperfect, and in a library that is mostly off-target this, not
         /// capture, supplies most of the background reads, and it sets how much
         /// enrichment the capture achieves.
-        #[arg(long, default_value = "0.001")]
-        background_retention: f64,
+        ///
+        /// Only `--capture-fraction` divided by this is identifiable from read data —
+        /// composition is unchanged if both are scaled together — so treat the pair as
+        /// one knob. The default has never been calibrated against a measurement.
+        #[arg(long)]
+        background_retention: Option<f64>,
 
         /// Probe concentration driving occupancy, in the arbitrary units absorbed into
         /// the binding constant K. Defaults to a calibrated constant (e^-2).
@@ -1426,6 +1438,15 @@ pub enum Commands {
         /// directory, so a sweep already pays for alignment once per CT value.
         #[arg(long, value_name = "PATH")]
         probe_hits: Option<PathBuf>,
+
+        /// Probability that a fragment overlapping no probe is retained anyway
+        /// (default: 0.001).
+        ///
+        /// Only `--capture-fraction` divided by this is identifiable from read data, so
+        /// sweeping capture fraction alone sweeps the numerator of the one quantity the
+        /// data constrains. Set this to move the denominator.
+        #[arg(long)]
+        background_retention: Option<f64>,
 
         /// Capture-fraction values to sweep (space-separated). Conflicts with --capture-fraction.
         #[arg(long, num_args = 1.., conflicts_with = "capture_fraction")]

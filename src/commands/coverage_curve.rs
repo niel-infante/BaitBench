@@ -27,8 +27,10 @@ pub struct CoverageCurveArgs<'a> {
     pub ct_display_values: Vec<f64>, // original CT values as entered (for display/dirs)
     pub ct_distractor_fractions: Vec<f64>, // resolved distractor fractions (for pipeline use)
     pub cf_values: Vec<f64>,         // capture fraction values (0.0–1.0)
+    /// Non-specific carryover; `None` resolves to DEFAULT_BACKGROUND_RETENTION.
+    pub background_retention: Option<f64>,
     pub ns_values: Vec<Option<usize>>, // None = all sequences
-    pub swept_params: Vec<String>,   // which params are swept (for dir naming + report)
+    pub swept_params: Vec<String>,     // which params are swept (for dir naming + report)
     // Simulate params
     pub simulate_mode: SimulateMode,
     pub probe_aligner: crate::cli::ProbeAligner,
@@ -652,8 +654,10 @@ fn run_simulate(
         probes: args.probes,
         num_fragments: args.num_fragments,
         capture_fraction,
-        // Not swept: the sweep varies capture_fraction, which is the preset over these.
-        background_retention: thermo_sim::DEFAULT_BACKGROUND_RETENTION,
+        // Settable but not swept. Only capture_fraction / background_retention is
+        // identifiable from read data, so sweeping capture_fraction alone sweeps the
+        // numerator; this moves the denominator.
+        background_retention: args.background_retention,
         probe_concentration: None,
         min_overlap_frac: thermo_sim::DEFAULT_MIN_OVERLAP_FRAC,
         probe_hits: Some(probe_hits),

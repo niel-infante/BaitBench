@@ -791,6 +791,24 @@ measured library yield, or an on-target fraction against a distractor arm.
 That is now the single clearest open item for the model, and it is a parameterisation
 question rather than a physics one.
 
+## A4. The scale needs the bench, not more fitting (2026-12-21)
+
+Five candidate explanations for the global 1.3–2x offset have now been eliminated by
+measurement: placement stringency, melting window, mapper and preset, fragment length,
+and read realism (B0e, B0f, B0g). The pattern across all five is the same — everything
+BaitBench reports from reads is compositional, and compositional metrics are insensitive
+to near-proportional effects because they cancel in a ratio.
+
+That is also precisely why the offset cannot be fitted away: A2 shows composition
+constrains only `f / p_ns`, never the scale. The remaining measurement is an absolute
+one, and it has to come from the bench.
+
+Written up in [`wet-lab-to-pin-the-scale.md`](wet-lab-to-pin-the-scale.md): five
+experiments with expected outcomes, ranked. The decisive one is a **dual spike-in** —
+one targeted construct and one untargeted, both at known copy number, which measures
+`f` and `p_ns` separately. The cheapest is **checking whether post-capture yield was
+already recorded as routine QC**, which would answer the question for free.
+
 ## B. Decide what we optimise against
 
 The current objective is log-RMSE over eight Borrelia loci. Two parameters have already

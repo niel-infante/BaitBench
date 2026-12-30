@@ -970,6 +970,7 @@ fn main() -> Result<()> {
             output_prefix,
             report,
             cleanup,
+            background_retention,
         } => {
             let fragment_length_shape =
                 sampling::FragmentLengthShape::from_str(&fragment_length_distribution)?;
@@ -1059,6 +1060,7 @@ fn main() -> Result<()> {
                 ct_display_values,
                 ct_distractor_fractions,
                 cf_values: resolved_cf_values,
+                background_retention,
                 ns_values: resolved_ns_values,
                 swept_params,
                 simulate_mode: sim_mode,

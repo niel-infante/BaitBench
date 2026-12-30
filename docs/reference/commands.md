@@ -263,12 +263,18 @@ baitbench coverage-curve \
   [--hybridization-temperature-values 55 65 70 75 | --hybridization-temperature 70] \
   [--capture-fraction-values 0.3 0.5 0.8 | --capture-fraction 0.5] \
   [--num-sequences-values 100 500 | --num-sequences 500] \
+  [--background-retention 0.001] \
   [--outdir coverage_curve_results] \
   [--cleanup] \
   [... other pipeline parameters ...]
 ```
 
 `--sample` is **required**. Five parameters can be swept independently or in combination:
+
+`--background-retention` is settable here but not swept. Only `--capture-fraction`
+divided by it is identifiable from read data, so sweeping capture fraction alone sweeps
+the numerator of the one quantity the data constrains; set this to move the denominator.
+
 
 | Sweep flag | Fixed flag | Default | Description |
 |-----------|------------|---------|-------------|

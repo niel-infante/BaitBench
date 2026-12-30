@@ -42,7 +42,7 @@ pub struct RunArgs<'a> {
     /// Na+ concentration in molar (converted from CLI mM)
     pub na_conc_m: f64,
     pub capture_fraction: f64,
-    pub background_retention: f64,
+    pub background_retention: Option<f64>,
     pub probe_concentration: Option<f64>,
     pub min_overlap_frac: f64,
     pub probe_hits: Option<&'a Path>,
@@ -243,10 +243,13 @@ pub fn execute(args: &RunArgs) -> Result<()> {
             "capture_fraction\t--capture-fraction\t{}",
             args.capture_fraction
         )?;
+        // Record the resolved value, not Option's Debug form: run_params.tsv is what
+        // the report reconstructs the CLI command from, and it has to be runnable.
         writeln!(
             f,
             "background_retention\t--background-retention\t{}",
             args.background_retention
+                .unwrap_or(crate::sampling::thermo_sim::DEFAULT_BACKGROUND_RETENTION)
         )?;
         writeln!(
             f,

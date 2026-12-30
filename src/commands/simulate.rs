@@ -19,7 +19,10 @@ pub struct SimulateArgs<'a> {
     /// output composition target; see `solve_probe_concentration`.
     pub capture_fraction: f64,
     /// Probability a fragment overlapping no probe is retained anyway.
-    pub background_retention: f64,
+    /// Non-specific carryover. `None` resolves to
+    /// `thermo_sim::DEFAULT_BACKGROUND_RETENTION`, which is the single place this
+    /// default is defined.
+    pub background_retention: Option<f64>,
     /// Physical probe concentration, bypassing the `capture_fraction` solver.
     pub probe_concentration: Option<f64>,
     /// Fraction of a probe's site a fragment must carry to be captured by it.
@@ -259,7 +262,9 @@ pub fn execute(args: &SimulateArgs) -> Result<()> {
 
     let mut params = thermo_sim::RetentionParams {
         probe_concentration: 0.0,
-        background_retention: args.background_retention,
+        background_retention: args
+            .background_retention
+            .unwrap_or(thermo_sim::DEFAULT_BACKGROUND_RETENTION),
         min_overlap_frac: args.min_overlap_frac,
         capture_efficiency: capture_fraction,
         frag_len: (args.fragment_length_mean.round() as usize).max(1),

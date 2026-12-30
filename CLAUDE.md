@@ -198,7 +198,14 @@ p_retain(f) = 1 − (1 − p_ns) · Π_i (1 − θ_i)
 ```
 
 over the probes `i` overlapping fragment `f`, where `θ_i = K/(1+K)` is Langmuir
-occupancy (`K = [probe]·exp(−ΔG/RT)`) and `p_ns` is `--background-retention`.
+occupancy (`K = [probe]·exp(−ΔG/RT)`) and `p_ns` is `--background-retention`
+(available on `run`, `simulate` and `coverage-curve`; default defined once as
+`thermo_sim::DEFAULT_BACKGROUND_RETENTION` and resolved from `Option<f64>` at a single
+point in `simulate.rs`, the same pattern as `--probe-concentration`).
+
+**`--capture-fraction` and `--background-retention` are one knob.** Composition depends
+only on `f / p_ns`; scaling both leaves it unchanged and moves only yield. The `p_ns`
+default has never been calibrated — see `improvements/wet-lab-to-pin-the-scale.md`.
 
 `p_retain` is piecewise constant in position, so each reference's profile is integrated
 exactly into a **retention mass** `M = Σ p_retain`, and sampling is two-stage: reference
