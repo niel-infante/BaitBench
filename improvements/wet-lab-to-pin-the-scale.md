@@ -139,33 +139,80 @@ it has never once been compared to a measured value.
 
 ## Experiment 3 — Split-library matched pair
 
-### What to do
+**Partly done, and it changed the question. Read this before planning the rest.**
 
-Take one prepared library, split it in two. Capture one half; take the other straight to
-sequencing without hybridisation. Sequence both.
+### What has already happened
+
+`MTEC_runs/2026_12_18_ILL` and `2026_12_21_ILL` are one WNV library prep split in two and
+captured with two different vendors' hyb/wash reagents (IDT and Illumina), 16 h both, on
+a 4-point dilution series. So the split was done — but **both halves were captured**.
+Neither went to sequencing without hybridization.
+
+That still bought something. Because the input is identical by construction, the unknown
+input composition cancels in the ratio between the arms, and the ratio is exactly the
+ratio of `f / p_ns` between the two protocols. It is:
+
+| spike (copies/µL) | Illumina / IDT |
+|---|---|
+| 400,000 | 0.37 |
+| 40,000 | 1.00 |
+| 4,000 | 2.20 |
+| 400 | 4.49 |
+
+`∝ copies^-0.36`, r² = 0.994. **The relative efficiency of two protocols is not a
+constant — it moves 12-fold over three decades of input, and the two chemistries cross
+near 40,000 copies/µL.** IDT is better at high input, Illumina at low input.
+
+Working through in `MTEC_runs/2026_12_18_ILL/dive_2026_12_30_sim/`;
+`improvements/parameterisation.md` A6 for what it means for the model.
+
+### What to do next
+
+Repeat the split with **three** arms rather than two, on one library:
+
+1. captured with protocol A
+2. captured with protocol B
+3. **no hybridization at all — straight to sequencing**
+
+Arm 3 is the one that was missing. It measures the input composition directly instead of
+leaving it as the fitted scalar, which converts every enrichment number from a ratio into
+an absolute.
+
+The prep behind this was already split **four** ways — {IDT, Illumina} × {16 h, 1 h},
+identical library Qubit per well in all four blocks — and **the 1-hour cells are
+hybridized but not yet sequenced**. A fifth, unhybridized aliquot of that same library,
+sequenced alongside them, costs one lane and makes the existing 16-hour data
+retrospectively interpretable, because the input arm applies to every cell. This only
+works if library remains; if not, the same design on the next prep.
 
 ### What it provides
 
-We already compare an enriched arm to a non-enriched arm, and that comparison is the
-basis of the main validation result. But it is **not currently known whether the two
-arms are the same library split, or separate preparations of the same standard** — this
-is flagged as an open question in the analysis notes. If they are separate preps, some
-of the residual is prep-to-prep variation rather than model error.
-
-A deliberate split removes that ambiguity, and makes the per-organism enrichment factor
-exact rather than approximate.
+- **The absolute scale**, by giving the denominator of the enrichment factor directly
+  rather than fitting it.
+- **A test of whether the input-dependence above is capture or prep.** With arm 3 in
+  hand, the dose-response of the *input* library is known, and the compression seen at
+  high input in both captured arms can be assigned to capture or to the prep.
+- Removal of the prep-to-prep ambiguity the original version of this experiment was
+  written to resolve.
 
 ### Possible outcomes
 
 | outcome | interpretation |
 |---|---|
-| residual shrinks materially | part of what we attributed to the model was prep variation; the model is better than currently reported |
-| residual unchanged | the existing non-enriched arm was a valid input estimate; the comparison stands as published |
+| input arm is linear in spike, captured arms are not | the compression and the low-end loss are capture; both need model terms |
+| input arm shows the same curvature | the prep, not capture, sets the dynamic range; BaitBench is being blamed for an upstream effect and `--num-fragments` needs to become a molecule count (parameterisation C) |
+| enrichment from arm 3 ≈ model's `f / p_ns` at shipped defaults | the defaults are right and the residual is shape, not scale |
+| enrichment markedly different | set `f / p_ns` from it, re-run the gates |
 
-This experiment does not pin the scale on its own. It makes every other measurement
-cleaner, and it is cheap if a capture is being run anyway.
+> **See also [`unmodelled-capture-terms.md`](unmodelled-capture-terms.md)**, which adds a
+> sixth experiment to this list — a **bait titration** (same library and input, captured
+> at 1x, ¼x and ¹⁄₁₆x bait mass). It is one capture's worth of bench time and it is the
+> most direct test of the capacity term the dose-response data is asking for. It is not a
+> scale experiment, which is why it is written up there rather than as Experiment 6 here,
+> but it would fold into any of the captures below.
 
----
+This is now the **highest-value remaining experiment after the dual spike-in**, and
+cheaper than it, because the libraries and the dilution series already exist.
 
 ## Experiment 4 — Absolute input quantification across a titration
 
@@ -233,7 +280,9 @@ open question, and it is the most bench time.
    time, and may answer the question outright.
 2. **Dual spike-in** (Experiment 1) — the decisive measurement; everything else is
    supporting.
-3. **Split-library pair** (Experiment 3) — nearly free if folded into Experiment 1.
+3. **Split-library pair, with a no-capture third arm** (Experiment 3) — half done
+   already, and nearly free if folded into Experiment 1 or into the unsequenced 1-hour
+   cells of the existing 2x2.
 4. **Absolute titration** (Experiment 4) — if the spike-in shows efficiency varies with
    input.
 5. **Wash series** (Experiment 5) — only if the tool's calibration story needs it for

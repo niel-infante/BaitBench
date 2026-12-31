@@ -104,6 +104,67 @@ fragment-length realism and a duplication model, the measured gap is mostly "fea
 not yet implemented", which teaches nothing. The metric itself can land any time; the
 validation should wait.
 
+### Update 2026-12-30 — the validation has now been run, and it fails
+
+Stages 5 and 6 are done, so the blocker above is cleared. The test was run on the paired
+IDT/Illumina WNV run (`improvements/parameterisation.md` A6, working through in
+`MTEC_runs/2026_12_18_ILL/dive_2026_12_30_sim/`): a single 11 kb target at 36-553x depth,
+11 real libraries across two capture chemistries.
+
+Real per-base coverage is **reproducible** - over all library pairs in 200 bp bins with
+the terminal bins excluded, r = 0.71-0.97 (median 0.84) within the Illumina arm,
+0.51-0.86 (median 0.68) within the IDT arm, and 0.36-0.73 (median 0.61) across arms. So
+there is a real, systematic shape to predict. Relative depth in 200 bp bins, pooling each
+arm's libraries, genome ends excluded:
+
+| predictor | CV | r vs real |
+|---|---|---|
+| real IDT vs real Illumina (pooled) | - | **+0.72** |
+| probe tiling depth | 0.26 | -0.19 |
+| GC content | 0.05 | -0.14 |
+| simulated, thermodynamic (shipped) | 0.42 | -0.11 |
+| simulated, simple (probe density only) | 0.14 | -0.24 |
+| simulated, thermodynamic, whole duplex | 0.01 | -0.04 |
+
+The simulation produces about the **right amount** of non-uniformity (CV 0.42 against a
+real 0.27-0.41) and places **none of it correctly**. Nor is the real shape explained by
+GC over the range WNV spans (47-59%), so the "simulated fold-80 will read optimistic"
+prediction above is not the failure mode — the failure is positional, not in magnitude.
+
+`--melting-window 10` is the entire source of the simulated unevenness: at
+`--melting-window 0` the predicted profile is flat to CV 0.01. The window is calibrated
+on *between-locus* capture and this is its first *within-target* test.
+
+**Consequences for this document:**
+
+- **Metric 2 (simulated fold-80) should not ship as an absolute number.** It would be
+  reporting the melting window's within-target structure, which carries no measured
+  information about the real profile.
+- **The dataset that could overturn that restriction is public and is human exome.**
+  GIAB ships Nextera, TruSeq and Ion exomes of NA12878 with BAMs, a target BED and 300x
+  PCR-free WGS of the same sample, so Picard `CollectHsMetrics` can be run on the real
+  BAMs and compared against simulation at n ~ 200,000 targets — on the statistic Picard
+  itself defines, in the domain fold-80 was invented for. Exome baits are
+  reference-matched, so GC and uniformity are isolated from mismatch effects entirely.
+  Probes are grade B (footprint BED, tiled). See
+  [`public-validation-data.md`](public-validation-data.md).
+- **The comparative framing survives.** Ranking two probesets against the same targets
+  still mostly cancels the shared error, and that is the `build-probes` ->
+  `assess-probes` use case this was wanted for. It should be labelled as comparing
+  panels, not as predicting a Picard number.
+- **What to do about the shape itself** is in
+  [`unmodelled-capture-terms.md`](unmodelled-capture-terms.md) Part 3. Short version:
+  relabel first, and before modelling anything, use the DNA-target coverage data already
+  on disk (`2026_11_12_ILL/coverage/`, `borrelia_LOD/real/coverage/`) to test whether the
+  shape is RNA-specific. Note also that probe GC predicts per-probe yield at r = +0.54 on
+  the *P. knowlesi* mitochondrion, where baits span 20–45% GC — WNV's 47–59% range is too
+  narrow to see it, so the WNV result is not evidence that GC does not matter.
+- **Metric 1 (static tiling uniformity) is unaffected** and is now the better of the two
+  to build first, since it makes no claim about a wet-lab value.
+- Because the real shape is shared across two capture chemistries, whatever drives it is
+  upstream of capture. For an RNA virus, RT and fragmentation are the obvious candidates.
+  Worth checking against a DNA target before concluding anything general.
+
 ## Work estimate
 
 - Metric #1 (static tiling uniformity): small. New stats in the probe-tiling half of

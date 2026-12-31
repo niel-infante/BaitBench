@@ -791,6 +791,255 @@ measured library yield, or an on-target fraction against a distractor arm.
 That is now the single clearest open item for the model, and it is a parameterisation
 question rather than a physics one.
 
+## A5. p_ns swept at last — and it relocates the problem (2026-12-30)
+
+`f` had been swept repeatedly. `p_ns` never had: every sweep in this document says
+"p_ns held at 1e-3". Swept now, with `f` fixed at 0.7, against the MOXTAA enrichment
+objective:
+
+| `--background-retention` | f / p_ns | r(log10) | log10 RMSE | centred | bias |
+|---|---|---|---|---|---|
+| **1e-3 (default)** | 700 | **+0.9104** | **0.235** | **0.198** | +0.127 |
+| 5e-4 | 1,400 | +0.8894 | 0.237 | 0.231 | +0.052 |
+| 2e-4 | 3,500 | +0.8513 | 0.322 | 0.320 | **-0.030** |
+| 1e-4 | 7,000 | +0.8179 | 0.411 | 0.403 | -0.082 |
+| 5e-5 | 14,000 | +0.7838 | 0.508 | 0.491 | -0.128 |
+| 2e-5 | 35,000 | +0.7417 | 0.637 | 0.610 | -0.183 |
+| 1e-5 | 70,000 | +0.7141 | 0.731 | 0.697 | -0.221 |
+
+**A2's ratio claim is exactly true, and this is the first direct test of it.** Running
+`f = 0.35, p_ns = 5e-4` — the same ratio of 700 by a different route — reproduces
+`f = 0.7, p_ns = 1e-3` to four decimal places on rho, r, RMSE and bias. The claim had
+only ever been argued from the first-order algebra.
+
+**The bias can be zeroed, which `f` alone could not do.** The `--capture-fraction` sweep
+bottomed out at +0.095 because `f` is an efficiency clamped to [0,1], capping f/p_ns at
+1000. Lowering `p_ns` crosses zero bias between f/p_ns 1,400 and 3,500.
+
+**But zeroing the bias makes the shape worse**: centred RMSE 0.198 -> 0.231 -> 0.320,
+r(log10) 0.910 -> 0.851. The level and the spread cannot be satisfied at once by any
+value of this scalar. That is a sharper statement of the problem than "there is a 1.3x
+offset."
+
+### Why: p_ns moves two classes of organism in opposite directions
+
+Per organism, baseline (f/p_ns = 700) against the zero-bias point (3,500), as a ratio to
+the measured enrichment:
+
+| organism | real | err @700 | err @3500 | |
+|---|---|---|---|---|
+| Bifidobacterium adolescentis | 0.343 | 3.07x | 3.09x | unmoved |
+| Methanobrevibacter smithii | 0.072 | 2.54x | **1.37x** | improved |
+| Akkermansia muciniphila | 0.126 | 2.25x | **1.67x** | improved |
+| Faecalibacterium prausnitzii | 0.295 | 1.98x | **1.83x** | improved |
+| Roseburia hominis | 0.254 | 1.57x | **1.33x** | improved |
+| Bacteroides fragilis | 0.209 | 0.98x | **0.59x** | **broken** |
+| Prevotella corporis | 0.202 | 1.09x | **0.69x** | **broken** |
+| Candida albicans | 0.130 | 0.90x | **0.20x** | **broken** |
+| Saccharomyces cerevisiae | 0.125 | 0.93x | **0.21x** | **broken** |
+
+The organisms that break are exactly those sitting **at the carryover floor** — little or
+no probe binding, so their prediction is `p_ns` almost directly. They are already correct
+at 1e-3, which is real evidence that **the default is approximately right**, not merely
+unexamined. Lowering it drags them down through the floor.
+
+The organisms that improve are those with **sparse, cross-reactive probe hits**, and they
+improve only because less background is being added on top of an over-predicted specific
+term. The worst offender, *Bifidobacterium* at 3.07x, does not move at all — its error is
+entirely specific capture, and `p_ns` cannot touch it.
+
+### What this means
+
+**The residual is not a scale error.** Both global scalars are already near their best
+values, and the remaining error is class-specific: a particular kind of organism — one
+with sparse, marginal, cross-reactive probe hits — receives too much *specific* capture.
+
+That also explains why every global knob has failed. `f`, `p_ns`, probe concentration and
+the melting window are all scalars applied to every placement alike; the error is not.
+
+Note this is not the same as "too many placements": B0e removed the marginal hits
+outright by filtering the probe cache and the centred error did not improve. So it is not
+the number of hits, and not the background level — it is the occupancy `theta` assigned
+to a marginal duplex. That is the next thing to look at, and it is the first time the
+problem has been localised to a specific term rather than to a scale.
+
+### Consequence for the bench work
+
+[`wet-lab-to-pin-the-scale.md`](wet-lab-to-pin-the-scale.md) Experiment 1 (dual spike-in)
+is still worth doing, and Spike U now has a prediction to test: the floor organisms say
+`p_ns` should measure near 1e-3. A measurement far from that would overturn this
+analysis. But the *scale* is no longer the leading explanation of the residual, so the
+experiment's priority drops relative to the modelling work above.
+
+## A6. A split-library protocol pair: f/p_ns is not a constant of the protocol (2026-12-30)
+
+`MTEC_runs/2026_12_18_ILL` and `2026_12_21_ILL` are **one library prep split in two**,
+hybridized the same day, one arm with IDT reagents and one with Illumina, 16 h both. A
+4-point WNV dilution series (400,000 / 40,000 / 4,000 / 400 copies/µL) × 3 replicates,
+on a *Culex* background. Full working through in
+`MTEC_runs/2026_12_18_ILL/dive_2026_12_30_sim/`.
+
+This is the first dataset where the input to capture is **identical by construction**
+between two conditions. That is what makes it worth a section: the unknown input
+composition `m`, which has blocked every scale question in this document, cancels exactly
+in the ratio between the arms.
+
+### The titration is tracked; the shape is not
+
+WNV target, the 564 WNV baits of the human arbo panel, *Culex* transcriptome as host,
+225 bp fragments, 65 °C. The host is a clean carryover background — all 4,289 host
+contigs sit at exactly `p_ns`, no probe places on any of them — so the model's enrichment
+is `eff_WNV / p_ns = 271`. One scalar is fitted per arm for absolute input (the working
+sheet records copies per µL of spike, not the spike volume), leaving three predictions.
+
+| | r(log10) | log10 RMSE |
+|---|---|---|
+| IDT 16 h | +0.9879 | 0.330 (2.14x) |
+| Illumina 16 h | +0.9868 | 0.205 (1.60x) |
+
+Comparable to the Borrelia LOD gate. But the *local slope* is wrong at both ends, in both
+arms. d log10(molecules) / d log10(input), where the model predicts 1.00 throughout:
+
+| | 4E5→4E4 | 4E4→4E3 | 4E3→4E2 |
+|---|---|---|---|
+| IDT | 0.75 | 0.98 | 1.52 |
+| Illumina | 0.31 | 0.64 | 1.21 |
+
+Compressed at high input, steeper than linear at low input. Measured on matched-depth
+subsampled molecule counts, so no complexity model is involved.
+
+### f/p_ns is unidentifiable here too — confirmed by sweep, not argued
+
+Swept f/p_ns over four orders of magnitude (5 … 50,000) against this titration:
+
+| f/p_ns | E = eff_W/eff_H | IDT r(log10) | IDT RMSE | ILL r(log10) | ILL RMSE |
+|---|---|---|---|---|---|
+| 5 | 3.7 | +0.9878 | 0.330 | +0.9867 | 0.206 |
+| 500 (shipped) | 270.7 | +0.9879 | 0.330 | +0.9868 | 0.205 |
+| 50,000 | 26,998 | +0.9879 | 0.330 | +0.9868 | 0.205 |
+
+r moves by 0.0001, RMSE by 0.001. The fitted input scalar absorbs it exactly. This is the
+third independent confirmation of A2 (after the `f` sweep and A5's `p_ns` sweep), and the
+first on a dataset with no non-enriched arm at all.
+
+### But the split library says something new, and it is worse than a scale problem
+
+In the dilute limit the arm ratio is
+`R = (f_A/p_ns^A) / (f_B/p_ns^B)` — `m` cancels, because it is the same library. So the
+measured ratio **is** the ratio of f/p_ns between protocols. Measured three ways:
+
+| route | 4E5 | 4E4 | 4E3 | 4E2 |
+|---|---|---|---|---|
+| raw WNV molecules | 1.35 | 1.24 | 2.01 | 4.43 |
+| complexity-corrected molecule fraction | 0.40 | 0.86 | 1.43 | 4.47 |
+| **matched-depth subsampling (model-free)** | **0.37** | **1.00** | **2.20** | **4.49** |
+
+`Illumina / IDT ∝ copies^-0.36`, **r² = 0.994** (−0.35, r² = 0.994 on the geometric mean
+of per-replicate ratios). A protocol-level (f, p_ns) pair would be a flat line at every
+level.
+
+**So a single f/p_ns is not a property of a protocol. It is a property of protocol ×
+input level,** and it moves by 12x over three decades of input. Setting a calibrated
+default from one dataset would encode that dataset's input level, not the chemistry.
+
+Every correction available pushes the ratio towards flat, so the trend is a floor:
+matched-depth subsampling removes the depth difference exactly; IDT's WNV reads are the
+more duplicate-saturated at 4E5, which flatters Illumina there; and the 4E2 point is the
+one where the Illumina arm's 2-molecule reagent blank could inflate it (at most ~20%, and
+the ratio stays above 3x after subtracting it).
+
+### What is missing from the model
+
+Two terms, in opposite directions, both absent:
+
+- **A capacity at high input.** `[probe]` is fixed and never depletes, so occupancy
+  cannot fall as target rises. Illumina compresses hardest (slope 0.31 over the top
+  decade), which is what a shared finite resource — bead capacity, bait mass — looks
+  like.
+- **A loss at low input.** Both arms steepen below 4E3 (1.5 and 1.2). Note that adding a
+  pre-capture molecule count does **not** produce this on its own: Poisson sampling is
+  unbiased, it adds variance, not bias. The data want an actual loss term — a roughly
+  fixed number of molecules going missing per reaction, which is negligible at 4E5 and
+  eats the sample at 4E2.
+
+This sharpens section C. A molecule count is necessary but not sufficient; the deviation
+is a bias, not noise.
+
+### The within-target coverage shape is not predicted, and the melting window owns it
+
+New observable, available here because the target is a single 11 kb genome at 36–553x
+depth. Real per-base profiles are reproducible: over all library pairs in 200 bp bins
+with the terminal bins excluded, r = 0.71–0.97 (median 0.84) within the Illumina arm,
+0.51–0.86 (median 0.68) within the IDT arm, and 0.36–0.73 (median 0.61) across arms.
+Pooling each arm's libraries first gives IDT vs Illumina r = 0.72. So the shape is
+systematic and largely protocol-independent.
+
+Relative depth in 200 bp bins, ends trimmed, pooled over 11 libraries:
+
+| predictor | CV | r vs real |
+|---|---|---|
+| real IDT vs real Illumina (pooled) | — | **+0.72** |
+| probe tiling depth | 0.26 | −0.19 |
+| GC content | 0.05 | −0.14 |
+| BaitBench thermodynamic (shipped, `--melting-window 10`) | 0.42 | −0.11 |
+| BaitBench simple (probe density only) | 0.14 | −0.24 |
+| BaitBench thermodynamic, `--melting-window 0` | 0.01 | −0.04 |
+
+Three things follow:
+
+1. **The 10 bp window is the entire source of simulated within-target unevenness.**
+   Whole-duplex ΔG gives a flat profile (CV 0.01) because everything saturates; the
+   window reintroduces CV 0.42. That is the right order of magnitude against a real
+   0.27–0.41 — and uncorrelated with it.
+2. **The window is validated between loci, not within one.** Its calibration (the
+   Borrelia per-locus efficiencies, the D6331 enrichment sweep) is entirely a
+   between-target measurement. This is the first within-target test and it does not pass.
+   It is not evidence against the window on the axis it was fitted for.
+3. **BaitBench's coverage profile should not be presented as a prediction.** This is the
+   real-versus-simulated uniformity test that
+   `improvements/coverage-uniformity-metrics.md` says to run before reporting fold-80. It
+   has now been run, and the answer is that simulated within-target uniformity carries no
+   information about the real thing on this dataset. The comparative framing in that
+   document (ranking two probesets against the same targets) survives; an absolute
+   number does not.
+
+Since the real shape is shared across two capture chemistries, whatever produces it is
+upstream of capture — RT and fragmentation of an RNA genome are the obvious candidates
+and are untested.
+
+### What to do
+
+- **Do not calibrate f or p_ns from this run**, or from any run without an uncaptured
+  arm. The sweep above is unambiguous.
+- **Keep them as one documented knob.** The help text already says only the ratio is
+  identifiable; this adds that the ratio is also input-dependent, so a "correct" default
+  does not exist.
+- **The decisive experiment is now cheap.** The 2x2 design is {IDT, Illumina} x {16 h,
+  1 h} and the 1-hour arms are not yet sequenced. A third split of the same library taken
+  straight to sequencing without hybridization turns this from a ratio measurement into
+  an absolute one, and the four cells would let the capacity and loss terms above be
+  fitted rather than asserted. Folded into `wet-lab-to-pin-the-scale.md` Experiment 3.
+
+### Follow-up (2026-12-30): the two missing terms have their own document
+
+Design options for the capacity and loss terms, and for the coverage shape, are in
+[`unmodelled-capture-terms.md`](unmodelled-capture-terms.md). Three things found while
+writing it that bear on this section:
+
+1. **The *P. knowlesi* series (`MTEC_runs/2026_11_12_ILL`) shows the same compression** —
+   per-decade slopes 0.44 / 0.56 / 0.88 on Lander–Waterman complexity, curvature
+   F(1,9) = 17.3. Different organism, panel, host and chemistry, so A6's dose-response
+   finding no longer rests on one experiment.
+2. **This arm's curvature claim needs narrowing.** With replicate spread accounted for,
+   the Illumina arm's curvature is *not* significant (F = 1.4 on complexity, 5.5 on raw
+   molecules); its overall slope of 0.77 ± 0.05 is. The curvature rests on the IDT arm
+   and on *P. knowlesi*. Compression is robust across all three; steepening at the bottom
+   is only the IDT arm, whose lowest point is 2–3 molecules.
+3. **A one-parameter capacity term is most of the fix, and the loss term may be nothing.**
+   Fitting `y = k·c/(1+c/C)` takes Illumina from 1.84x to 1.20x and *P. knowlesi* from
+   2.77x to 1.23x; a fixed-loss term adds nothing to either (fitted `L` → 0). Only the IDT
+   arm wants both.
+
 ## A4. The scale needs the bench, not more fitting (2026-12-21)
 
 Five candidate explanations for the global 1.3–2x offset have now been eliminated by

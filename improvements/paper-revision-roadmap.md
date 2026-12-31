@@ -50,6 +50,21 @@ magnitude of input abundance, exactly the regime the current model cannot repres
 | **D6** | Independent input weights for the validation | Phase 5 | **REOPENED 2026-11-23**: a non-enriched arm exists. SRA PRJNA1081843 lists 6 runs titled "Non-enrichment of synthetic mock community: Negative control" (SRR28150698/699/700/732/733/735), matching the local `*NEG*` count files. Composition tracks the manufacturer's theoretical table at r(log10) = +0.989 vs +0.931 for the enriched arm. Reviewer item 3 can therefore be answered by predicting measured-enriched from measured-unenriched, rather than from theory. See `parameterisation.md` A3. **RESOLVED 2026-11-24**: the non-enriched arm is now the input, enrichment factor is the objective, and the first scored run gives Spearman rho +0.939 / r(log10) +0.918 / log10 RMSE 1.70x with nothing fitted to the dataset (B0b). Phase 5 rewritten around it. |
 | **D7** | Whether the Borrelia LOD titration becomes a second manuscript figure (see "Folding in" below). Needs an SRA deposit, like D4 | Phase 5 | **Open — recommend yes** |
 
+> **Public-data survey, 2026-12-31 — bears on D2, D4 and D7.**
+> [`public-validation-data.md`](public-validation-data.md). CATCH / **`PRJNA431306`** is
+> B0b's design in public and already on the shelf: probe FASTA published for all 11
+> panels (verified by download), 45 samples each with a sequenced `no_capture` arm plus
+> two capture panels, 135 runs / 10.3 GiB. It would answer reviewer items 2, 3 and 5 —
+> item 5 because the published panels are what `catch-lite` reimplements — without any
+> in-house reads, which would retire **D4** and remove the deposit cost from **D7**.
+> Human exome (GIAB, matched 300x WGS + three kits) and phylogenomic UCE sets add two
+> further domains. **D2's compromise recurs** as "grade B": vendor panels publish a probe
+> *footprint* BED, not sequences, so exome probes must be reconstructed by tiling it and
+> that must be said in the methods. **The one real gap is a public input titration with
+> public probes** — the only candidate is `PRJNA1544158` (a 0.001–1 ng *Giardia* series,
+> probe status unknown, worth one email). If that fails, **D7 becomes required rather
+> than recommended**: the Borrelia series would be the paper's only titration.
+
 ---
 
 ## D1 background: what is actually wrong with the capture model
