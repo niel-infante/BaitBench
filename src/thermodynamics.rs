@@ -1,7 +1,17 @@
-//! Nearest-neighbor thermodynamic model for DNA hybridization.
+//! Nearest-neighbor thermodynamic model for probe-target hybridization.
 //!
 //! Parameters from SantaLucia (1998) "A unified view of polymer, dumbbell, and
 //! oligonucleotide DNA nearest-neighbor thermodynamics", PNAS 95(4):1460–1465.
+//!
+//! RNA:DNA hybrid parameters from Sugimoto et al. (1995) "Thermodynamic parameters to
+//! predict stability of RNA/DNA hybrid duplexes", Biochemistry 34(35):11211–11216,
+//! selected with [`DuplexChemistry::RnaDna`]. RNA baits are common — any panel made by
+//! in vitro transcription of a synthesised oligo pool is RNA. Hybrid stability is
+//! strongly sequence-dependent rather than uniformly higher: purine-rich RNA binds a
+//! DNA target more tightly than the equivalent DNA probe would, pyrimidine-rich RNA
+//! less tightly. Scoring an RNA panel with the DNA table is therefore a systematic,
+//! composition-dependent error, not a constant offset that would cancel in relative
+//! comparisons.
 //!
 //! Salt correction from Owczarzy et al. (1997):
 //!   ΔS([Na+]) = ΔS(1 M) + 0.368 × (n_bp - 1) × ln([Na+])
@@ -116,6 +126,84 @@ static NN_TABLE: [[NnParams; 4]; 4] = [
 const INIT_GC: NnParams = NnParams::new(0.1, -2.8); // terminal G-C or C-G pair
 const INIT_AT: NnParams = NnParams::new(2.3, 4.1); // terminal A-T or T-A pair
 
+/// Which kind of duplex the probe forms with the target.
+///
+/// This is a property of the *probe chemistry*, not of the target: a capture library is
+/// double-stranded DNA either way. An RNA bait (made, as is common, by in vitro
+/// transcription of a synthesised DNA oligo pool) forms an RNA:DNA hybrid, which is the
+/// more stable of the two and is governed by a different, asymmetric parameter set.
+///
+/// Scoring RNA baits with DNA:DNA parameters under-predicts their stability, and does so
+/// systematically rather than randomly, so it biases relative capture whenever a run
+/// mixes chemistries or is compared against one that differs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum DuplexChemistry {
+    /// DNA probe against a DNA target. SantaLucia (1998). The default.
+    #[default]
+    DnaDna,
+    /// RNA probe against a DNA target. Sugimoto et al. (1995).
+    RnaDna,
+}
+
+/// Sugimoto et al. (1995) *Biochemistry* 34(35):11211-11216, Table 1:
+/// nearest-neighbour parameters for RNA/DNA hybrid duplexes, 1 M NaCl.
+///
+/// **Strand convention, which is easy to get backwards.** Unlike the DNA:DNA table,
+/// this one has no reverse-complement symmetry: an RNA:DNA hybrid is asymmetric, so all
+/// 16 steps are independent and `rXY/dWZ` is *not* the same as `rWZ/dXY`. The index here
+/// is the **RNA (probe) dinucleotide, 5'->3'**; the DNA partner is implied by Watson-Crick
+/// complementarity. This matches the convention Biopython documents for its
+/// transcription of the same table ("for RNA/DNA hybridizations seq must be the RNA
+/// sequence", `Bio.SeqUtils.MeltingTemp.R_DNA_NN1`).
+///
+/// The orientation can be checked against a known physical fact rather than taken on
+/// trust: purine-rich RNA forms the more stable hybrid. Under this indexing
+/// rAA/dTT has dG37 = -1.01 kcal/mol against rUU/dAA at -0.21, which is the right way
+/// round. Transposing the table reverses that and would quietly make every
+/// pyrimidine-rich bait look like the strong one.
+///
+/// U is written as T throughout, as the sequences are supplied as DNA oligos.
+/// Index: A=0, C=1, G=2, T(U)=3.
+static NN_TABLE_RNA_DNA: [[NnParams; 4]; 4] = [
+    //                 A                     C                     G                     T(U)
+    /* rA */
+    [
+        NnParams::new(-7.8, -21.9),
+        NnParams::new(-5.9, -12.3),
+        NnParams::new(-9.1, -23.5),
+        NnParams::new(-8.3, -23.9),
+    ],
+    /* rC */
+    [
+        NnParams::new(-9.0, -26.1),
+        NnParams::new(-9.3, -23.2),
+        NnParams::new(-16.3, -47.1),
+        NnParams::new(-7.0, -19.7),
+    ],
+    /* rG */
+    [
+        NnParams::new(-5.5, -13.5),
+        NnParams::new(-8.0, -17.1),
+        NnParams::new(-12.8, -31.9),
+        NnParams::new(-7.8, -21.6),
+    ],
+    /* rU */
+    [
+        NnParams::new(-7.8, -23.2),
+        NnParams::new(-8.6, -22.9),
+        NnParams::new(-10.4, -28.4),
+        NnParams::new(-11.5, -36.4),
+    ],
+];
+
+/// Sugimoto (1995) duplex initiation for RNA/DNA hybrids.
+///
+/// A single term for the whole duplex, not one per terminal pair and with no AT/GC
+/// distinction — the hybrid set simply does not resolve terminal identity the way the
+/// DNA:DNA set does. Applied once, under the same "there is real stacking" guard as the
+/// DNA initiation terms.
+const INIT_RNA_DNA: NnParams = NnParams::new(1.9, -3.9);
+
 /// All thermodynamic model parameters for ΔG calculation.
 ///
 /// Construct with `ThermoModel::new(temp_c, na_conc_m)`.
@@ -128,6 +216,8 @@ pub struct ThermoModel {
     /// SantaLucia (1998) tables assume 1.0 M; values other than 1.0 apply
     /// the Owczarzy et al. (1997) entropy correction.
     pub na_conc_m: f64,
+    /// Which duplex the probe forms with the target: DNA:DNA or RNA:DNA.
+    pub chemistry: DuplexChemistry,
 }
 
 /// Internal-mismatch nearest-neighbour parameters.
@@ -217,8 +307,26 @@ fn mismatch_params(prev_top: u8, prev_bot: u8, curr_top: u8, curr_bot: u8) -> Op
 }
 
 impl ThermoModel {
+    /// A DNA:DNA model — the historical constructor, kept so existing callers and the
+    /// large body of tests below are unaffected by the addition of chemistry.
+    ///
+    /// No production call site remains (they all go through `with_chemistry`), but the
+    /// tests rely on it heavily and it is the obvious entry point for the common case.
+    #[allow(dead_code)]
     pub fn new(temp_c: f64, na_conc_m: f64) -> Self {
-        ThermoModel { temp_c, na_conc_m }
+        ThermoModel {
+            temp_c,
+            na_conc_m,
+            chemistry: DuplexChemistry::DnaDna,
+        }
+    }
+
+    pub fn with_chemistry(temp_c: f64, na_conc_m: f64, chemistry: DuplexChemistry) -> Self {
+        ThermoModel {
+            temp_c,
+            na_conc_m,
+            chemistry,
+        }
     }
 }
 
@@ -308,8 +416,14 @@ pub fn delta_g(aligned_pairs: &[(u8, u8)], model: &ThermoModel) -> f64 {
             let curr_wc = is_wc(top, bot);
 
             if prev_wc && curr_wc {
-                // Both ends of this step are WC pairs — accumulate stacking energy
-                let params = NN_TABLE[pt as usize][top as usize];
+                // Both ends of this step are WC pairs — accumulate stacking energy.
+                // For RNA:DNA the table is indexed by the RNA (probe) dinucleotide and
+                // is not RC-symmetric; `pt`/`top` are already the probe strand, which is
+                // the RNA strand in that chemistry, so the same indexing serves both.
+                let params = match model.chemistry {
+                    DuplexChemistry::DnaDna => NN_TABLE[pt as usize][top as usize],
+                    DuplexChemistry::RnaDna => NN_TABLE_RNA_DNA[pt as usize][top as usize],
+                };
                 sum_dh += params.dh;
                 sum_ds += params.ds;
                 has_stacking = true;
@@ -317,6 +431,14 @@ pub fn delta_g(aligned_pairs: &[(u8, u8)], model: &ThermoModel) -> f64 {
                 // One (or, for the three published tandem G.T steps, both) ends of the
                 // step is a mismatch. A mismatch weakens the stack rather than breaking
                 // it, so charge the published internal-mismatch parameters.
+                //
+                // APPROXIMATION under RnaDna: these are DNA:DNA mismatch parameters.
+                // No published internal-mismatch set exists for RNA:DNA hybrids, and
+                // the alternative — reverting to SkipStacking for hybrids — is worse,
+                // because it reinstates exactly the over-penalisation of scattered
+                // mismatches that this table was added to fix, and it would bite
+                // hardest on divergent targets, which is where RNA baits are most often
+                // used. The hybrid-specific error here is unquantified.
                 //
                 // `has_stacking` is deliberately NOT set here: mismatch stacking alone
                 // cannot nucleate a duplex, so it must not unlock the initiation and
@@ -339,30 +461,49 @@ pub fn delta_g(aligned_pairs: &[(u8, u8)], model: &ThermoModel) -> f64 {
     // the probe is actively repelled, which is unphysical. RAmpSim omits initiation
     // entirely; we apply it only when there is genuine duplex stacking.
     if has_stacking {
-        // Forward scan: first WC pair
-        for &(probe_b, ref_b) in aligned_pairs.iter() {
-            let top = nt_to_idx(probe_b);
-            let bot = nt_to_idx(ref_b);
-            if let Some(p) = initiation_params(top, bot) {
-                sum_dh += p.dh;
-                sum_ds += p.ds;
-                break;
-            }
-        }
+        match model.chemistry {
+            DuplexChemistry::DnaDna => {
+                // Forward scan: first WC pair
+                for &(probe_b, ref_b) in aligned_pairs.iter() {
+                    let top = nt_to_idx(probe_b);
+                    let bot = nt_to_idx(ref_b);
+                    if let Some(p) = initiation_params(top, bot) {
+                        sum_dh += p.dh;
+                        sum_ds += p.ds;
+                        break;
+                    }
+                }
 
-        // Reverse scan: last WC pair
-        for &(probe_b, ref_b) in aligned_pairs.iter().rev() {
-            let top = nt_to_idx(probe_b);
-            let bot = nt_to_idx(ref_b);
-            if let Some(p) = initiation_params(top, bot) {
-                sum_dh += p.dh;
-                sum_ds += p.ds;
-                break;
+                // Reverse scan: last WC pair
+                for &(probe_b, ref_b) in aligned_pairs.iter().rev() {
+                    let top = nt_to_idx(probe_b);
+                    let bot = nt_to_idx(ref_b);
+                    if let Some(p) = initiation_params(top, bot) {
+                        sum_dh += p.dh;
+                        sum_ds += p.ds;
+                        break;
+                    }
+                }
+            }
+            DuplexChemistry::RnaDna => {
+                // Sugimoto gives one initiation term for the duplex, with no terminal
+                // AT/GC distinction, so it is added once rather than per terminal.
+                sum_dh += INIT_RNA_DNA.dh;
+                sum_ds += INIT_RNA_DNA.ds;
             }
         }
     }
 
     // --- 3. Salt correction on ΔS (Owczarzy et al. 1997) ---
+    //
+    // APPROXIMATION under RnaDna: the 0.368 coefficient is DNA-derived, and hybrids are
+    // reported to interact with cations differently, so DNA salt equations are not
+    // strictly applicable to them. The reference state is at least right — Sugimoto's
+    // hybrid parameters were also measured at 1 M NaCl — so the correction is applied
+    // unchanged rather than switched off, which would be a larger error at the 50 mM
+    // default. Published hybrid-specific coefficients exist only at fixed salt
+    // (Banerjee et al. 2020, 100 mM), so none is adopted here.
+    //
     // ΔS([Na+]) = ΔS(1M) + 0.368 × (n_wc - 1) × ln([Na+])
     // 0.368 is in cal/(mol·K) per base pair — same units as sum_ds
     // Only applied when a duplex actually exists (same guard as initiation).
@@ -433,16 +574,25 @@ pub fn ln_k_unit_conc(dg: f64, model: &ThermoModel) -> f64 {
 
 /// Free energy of the least stable window of `w` consecutive pairs.
 ///
-/// A long duplex does not dissociate by paying its whole ΔG at once: it frays, and the
-/// off-rate is governed by the weakest local stretch rather than the global sum. Using
-/// the total is what makes equilibrium occupancy a step function in identity — at
-/// 58 °C a perfect 120-mer and a 9-mismatch one differ by 22.8 kcal/mol, or 10^15 in
-/// K, so every probe either saturates or vanishes and nothing in between is
-/// reachable by tuning concentration.
+/// A **phenomenological compression of the ΔG range**, adopted because it fits, not
+/// because the mechanism is established. ΔG is extensive, so at 58 °C a perfect 120-mer
+/// and a 9-mismatch one differ by 22.8 kcal/mol — 10^15 in K. Occupancy is a logistic in
+/// ln K with a transition spanning about two orders of magnitude, so on the whole duplex
+/// every probe saturates or vanishes and nothing between is reachable by tuning
+/// concentration. Capping the summed length at `w` compresses the spread by roughly
+/// `w / probe_len` and restores discrimination.
 ///
-/// Taking the weakest window compresses that spread by roughly `w / probe_len`, which
-/// is the behaviour real capture shows. `w` is the cooperative melting unit, not a
-/// fitted constant, though its value is uncertain enough to be worth calibrating.
+/// `w` IS a fitted constant. An earlier version of this comment called it "the
+/// cooperative melting unit" and justified it by a duplex's off-rate being set by its
+/// weakest local stretch; **there is no citation for that claim** and it should not be
+/// repeated. The nucleation literature (Pörschke & Eigen 1971 and since) concerns the
+/// association rate and puts the critical nucleus near 1-3 bp, not 10. What supports
+/// `w` = 10 is that it is a sharp empirical optimum on two independent datasets
+/// (`improvements/parameterisation.md` A1).
+///
+/// Note that a window with no Watson-Crick pair returns ΔG = 0, which ranks as more
+/// stable than an unfavourable matched window, so an all-mismatch stretch is never
+/// selected as the weakest one. See the docs for what that does and does not imply.
 ///
 /// Returns the total ΔG when the alignment is shorter than one window.
 pub fn min_window_delta_g(pairs: &[(u8, u8)], w: usize, model: &ThermoModel) -> f64 {
@@ -487,6 +637,120 @@ mod tests {
     /// Helper: model at 70°C / 50 mM Na+ (typical hybridization buffer).
     fn model_50mm() -> ThermoModel {
         ThermoModel::new(70.0, 0.05)
+    }
+
+    /// Helper: perfectly matched pairs from a probe sequence.
+    fn perfect(probe: &[u8]) -> Vec<(u8, u8)> {
+        probe
+            .iter()
+            .map(|&b| {
+                let c = match b {
+                    b'A' => b'T',
+                    b'C' => b'G',
+                    b'G' => b'C',
+                    b'T' => b'A',
+                    other => other,
+                };
+                (b, c)
+            })
+            .collect()
+    }
+
+    /// The orientation guard for the Sugimoto table.
+    ///
+    /// The RNA:DNA table is asymmetric, so transposing it is a silent, plausible-looking
+    /// error: every ΔG stays negative and nothing panics, but purine- and
+    /// pyrimidine-rich baits swap strengths. The published physical result is that a
+    /// purine-rich RNA strand forms the *more* stable hybrid, so rAA/dTT must beat
+    /// rUU/dAA. At 37 °C and 1 M Na+ the step ΔG37 values are -1.01 and -0.21 kcal/mol.
+    #[test]
+    fn rna_dna_table_is_not_transposed() {
+        let m = ThermoModel::with_chemistry(37.0, 1.0, DuplexChemistry::RnaDna);
+        // Two-base duplexes isolate a single NN step; initiation is common to both and
+        // so cancels in the comparison.
+        let purine = delta_g(&perfect(b"AA"), &m);
+        let pyrimidine = delta_g(&perfect(b"TT"), &m);
+        assert!(
+            purine < pyrimidine,
+            "purine-rich RNA (rAA/dTT, {purine:.3}) must form a more stable hybrid than \
+             pyrimidine-rich (rUU/dAA, {pyrimidine:.3}); if this fails the Sugimoto \
+             table has been transposed"
+        );
+
+        // The step contributions themselves, with initiation removed.
+        let init = INIT_RNA_DNA.dh - 310.15 * (INIT_RNA_DNA.ds / 1000.0);
+        assert!((purine - init - (-1.01)).abs() < 0.02, "rAA/dTT ΔG37");
+        assert!((pyrimidine - init - (-0.21)).abs() < 0.02, "rUU/dAA ΔG37");
+    }
+
+    /// Hybrid stability is strongly **sequence-dependent**, and in opposite directions.
+    ///
+    /// It is tempting to assert "RNA:DNA hybrids are more stable" — that is the usual
+    /// one-line summary and it is wrong as a general claim. A purine-rich RNA strand
+    /// forms a markedly more stable hybrid than the equivalent DNA duplex; a
+    /// pyrimidine-rich one forms a markedly *less* stable one. At 65 °C / 50 mM over a
+    /// 16-mer the swing is about -4 kcal/mol for (AG)n and +3 kcal/mol for (CT)n.
+    ///
+    /// So switching a panel to `RnaDna` does not shift every probe one way. Which
+    /// direction a real panel moves is an empirical question about its base
+    /// composition, not something to be assumed.
+    #[test]
+    fn rna_dna_stability_depends_on_purine_content() {
+        let dna = ThermoModel::new(65.0, 0.05);
+        let rna = ThermoModel::with_chemistry(65.0, 0.05, DuplexChemistry::RnaDna);
+
+        let purine_rich = perfect(b"AGAGAGAGAGAGAGAG");
+        let pyrimidine_rich = perfect(b"CTCTCTCTCTCTCTCT");
+
+        let pur_delta = delta_g(&purine_rich, &rna) - delta_g(&purine_rich, &dna);
+        let pyr_delta = delta_g(&pyrimidine_rich, &rna) - delta_g(&pyrimidine_rich, &dna);
+
+        assert!(
+            pur_delta < -1.0,
+            "purine-rich RNA should bind more tightly as a hybrid (Δ = {pur_delta:.2})"
+        );
+        assert!(
+            pyr_delta > 1.0,
+            "pyrimidine-rich RNA should bind less tightly as a hybrid (Δ = {pyr_delta:.2})"
+        );
+    }
+
+    /// Chemistry must not perturb the default path: every existing result, and the
+    /// calibration behind `DEFAULT_PROBE_CONCENTRATION`, assumes DNA:DNA.
+    #[test]
+    fn default_chemistry_is_dna_and_unchanged() {
+        assert_eq!(DuplexChemistry::default(), DuplexChemistry::DnaDna);
+        let pairs = perfect(b"ACGTACGTACGTACGT");
+        assert_eq!(
+            delta_g(&pairs, &ThermoModel::new(65.0, 0.05)),
+            delta_g(
+                &pairs,
+                &ThermoModel::with_chemistry(65.0, 0.05, DuplexChemistry::DnaDna)
+            )
+        );
+    }
+
+    /// Mismatch handling must still work under RnaDna — it falls back to the DNA
+    /// internal-mismatch table, so a mismatched hybrid must sit strictly between a
+    /// perfect one and no duplex at all, exactly as the DNA path does.
+    #[test]
+    fn rna_dna_one_mismatch_scores_between_perfect_and_none() {
+        let m = ThermoModel::with_chemistry(65.0, 0.05, DuplexChemistry::RnaDna);
+        let probe = b"ACGTACGTACGTACGT";
+        let perfect_dg = delta_g(&perfect(probe), &m);
+
+        let mut mm = perfect(probe);
+        mm[8].1 = mm[8].0; // force a mismatch in the middle
+        let mm_dg = delta_g(&mm, &m);
+
+        // Only the ordering is asserted. Unlike the DNA case, a mismatched hybrid is
+        // not guaranteed to stay below zero: at 65 C a 16-mer hybrid of mixed base
+        // composition is already near its melting point, so one mismatch can push it
+        // positive. That is the model behaving correctly, not a failure.
+        assert!(
+            perfect_dg < mm_dg,
+            "a mismatch must cost stability: perfect {perfect_dg:.2} < mismatched {mm_dg:.2}"
+        );
     }
 
     #[test]

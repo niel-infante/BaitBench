@@ -121,24 +121,127 @@ because K itself overflows a 64-bit float for a well-matched probe.
 ## From Occupancy to Fragment Sampling
 
 There are no longer two routes into `fragments.fa`. Every fragment in the library has a
-single retention probability:
+single retention probability, built in three steps:
 
 ```
-p_retain(f) = 1 - (1 - p_ns) · prod_i (1 - theta_i)
+p_bound(f)  = 1 - prod_i (1 - theta_i)        # at least one probe holds it
+p_spec(f)   = f_capture · p_bound(f)          # ... and it survives wash and elution
+p_retain(f) = 1 - (1 - p_ns) · (1 - p_spec)   # ... or it was carried over anyway
 ```
 
-over the probes `i` whose alignments overlap fragment `f`, where `p_ns` is non-specific
-carryover (`--background-retention`).
+over the probes `i` whose alignments overlap fragment `f`, where `f_capture` is
+`--capture-fraction` and `p_ns` is non-specific carryover
+(`--background-retention`).
 
-Read directly: a fragment escapes capture only if *every* overlapping probe fails to
-bind it **and** it is not carried over. A fragment overlapping no probe reduces to
-`p_ns`. A fragment overlapping several gets carryover plus each probe's independent
-chance, so **probe density compounds**: twenty probes at `theta` = 0.2 retain a
-fragment 99% of the time, two retain it 36% of the time.
+Read directly: `p_bound` is the chance that at least one probe is holding the fragment
+at equilibrium — a fragment escapes every probe only if each one independently fails.
+A fragment overlapping no probe has `p_bound` = 0 and reduces to `p_retain` = `p_ns`.
+A fragment overlapping several gets each probe's independent chance, so **probe density
+compounds**: twenty probes at `theta` = 0.2 give `p_bound` = 0.99, two give 0.36.
 
 Affinity and probe density now act on the same quantity, which they did not before.
 There is no stage at which a probe is chosen uniformly, so a strong probe really does
 capture more than a weak one.
+
+> **`--capture-fraction` multiplies `p_bound`, it does not replace it.** Binding and
+> recovery are separate events: a probe can hold a fragment through hybridisation and
+> the fragment can still be lost at the wash or elution step. With the default
+> `f_capture` = 0.5, a fragment that some probe certainly binds (`p_bound` = 1) is
+> retained with probability 0.5005, not 1.0.
+>
+> Because `f_capture` is a single multiplier applied after `p_bound`, it scales
+> specific capture uniformly and **cannot reshape relative capture between loci** —
+> that comes only from probe density and ΔG. This is exactly why it is applied here
+> rather than by moving the probe concentration, which would act inside the nonlinear
+> Langmuir step and re-rank loci.
+
+### How `p_bound` is actually computed
+
+`theta` is a property of a probe *placement*; `p_bound` is a property of a fragment
+*start position*. Getting from one to the other is where the remaining model choices
+live.
+
+**1. ΔG per placement, from the weakest window.** Each placement supplies its aligned
+`(probe base, partner base)` columns. ΔG is taken over the **least stable window of
+`--melting-window` consecutive pairs** (default 10) rather than over the whole duplex.
+
+This is a **phenomenological compression of the ΔG range, not a mechanism**, and is
+worth being precise about because the justification is easy to overstate. The problem it
+solves is real and measurable: ΔG is extensive, so a 120-mer accumulates enough free
+energy that a perfect duplex and an 85%-identity one differ by ~10¹⁵ in K. Occupancy is
+a logistic in ln K whose transition spans about two orders of magnitude, so at
+whole-duplex ΔG every probe saturates and none discriminates. Measured on a 120-mer
+probe at 65 °C, `--melting-window 0` gives *identical* retention (0.5005) for 100%,
+91.7% and 85% identity; at window 10 those separate to 0.0057 / 0.0023 / 0.0011.
+
+Capping the summed length at `w` compresses the spread by roughly `w / probe_len`,
+pulling the panel into the responsive part of the logistic. The supporting argument is
+that `w` = 10 is a **sharp empirical optimum** — fitted on eight Borrelia loci, then
+independently best on the D6331 mock community, with 15 bp already 40% worse on shape.
+
+> **What this is not.** There is a tempting story that a long duplex frays and its
+> off-rate is therefore set by its weakest local stretch, with 10 bp as a "nucleation
+> length". **We have no citation for that and it should not be repeated.** The
+> nucleation literature (Pörschke & Eigen 1971, and coarse-grained simulations since)
+> concerns the *association* rate and puts the critical nucleus at roughly 1–3 bp, not
+> 10. Poland–Scheraga theory does support long DNA melting in cooperative domains, and
+> bubbles opening preferentially at weakly stacked regions — but neither establishes
+> that a duplex's off-rate equals the equilibrium ΔG of its weakest 10-mer. The window
+> is justified by its fit, and should be described that way.
+
+Two consequences of taking an isolated window literally, both visible in the numbers
+above:
+
+* **The absolute values are not physical.** The least stable 10 bp window of a
+  *perfectly matched* 120-mer has ΔG ≈ +1.8 kcal/mol at 65 °C / 50 mM — unfavourable,
+  because an isolated 10-mer really is above its Tm at 65 °C. Occupancies are therefore
+  tiny (~0.01) and only their *ranking* carries information; a locus reaches usable
+  retention through `1 - Π(1 - θ)` over many overlapping probes, not through any one.
+* **A fully unmatched window scores ΔG = 0, not −∞.** With no Watson-Crick pair there is
+  no stacking, so initiation and the salt term are both withheld and ΔG is exactly zero
+  — which ranks as *more stable* than a real matched window whenever matched windows are
+  unfavourable. A 10 bp dead patch is therefore never selected as the weakest window; it
+  is skipped, and the probe is penalised instead through the partially-matched windows
+  straddling the patch's edges. Measured: a 120-mer with 10 contiguous mismatches scores
+  θ = 0.0027 against 0.0094 for a perfect match, and the selected window is a boundary
+  one at ΔG ≈ +2.6, never the dead core at 0.
+
+Setting `--melting-window 0` uses the whole duplex. It does not remove the cliff so much
+as relocate it: at 45 °C a perfect probe reaches θ = 0.80 while the same probe against a
+91.7%-identity target sits at 0.0036.
+
+**2. ΔG → `theta`**, by the Langmuir isotherm above, at the fixed `--probe-concentration`.
+Occupancies below 1e-9 are dropped: they cannot move `p_retain` measurably but would
+still cost two events in step 4.
+
+**3. Which fragment starts a placement can reach.** A fragment only counts as carrying
+a probe's site if it overlaps at least `--min-overlap-frac` of that site (default 0.5).
+For a placement spanning `[h_start, h_end)` and a fragment length `L`, that makes the
+qualifying start positions exactly
+
+```
+[h_start + min_overlap - L,  h_end - min_overlap]
+```
+
+so each placement becomes an interval of starts, not a point. This threshold stands in
+for partial-duplex thermodynamics, which the model does not attempt.
+
+**4. Combining placements at each position.** Summing over every overlapping placement
+at every start would be quadratic. Instead the intervals are turned into a sorted event
+list — one `+ln(1 - theta)` where an interval opens, one `-ln(1 - theta)` where it
+closes — and swept once, carrying a running `sum_log`. At any position
+
+```
+p_bound = 1 - exp(sum_log)
+```
+
+Working in logs keeps the product stable over the thousands of placements a dense panel
+puts on one locus. Fully saturated placements (`theta` >= 1) are counted separately, as
+a running count rather than in the log sum, since `ln(0)` would poison it; if any is
+present at a position, `p_bound` = 1 there.
+
+The sweep emits runs of constant `p_retain` rather than per-position values, which is
+what makes the exact integration in the next section possible.
 
 ### Why this makes composition emerge
 

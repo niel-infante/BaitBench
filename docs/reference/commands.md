@@ -96,6 +96,7 @@ baitbench simulate \
   [--background-retention 0.001] \
   [--hybridization-temperature 70] \
   [--simulate-mode thermodynamic] \
+  [--duplex-chemistry dna-dna] \
   [--probe-aligner seed-extend] \
   [--fragment-length-mean 175] \
   [--fragment-length-min 150] \
@@ -105,7 +106,7 @@ baitbench simulate \
   [--seed 42]
 ```
 
-Each fragment is retained with probability `1 - (1 - p_ns) * prod(1 - theta_i)` over the probes overlapping it, where `theta` is Langmuir occupancy from the duplex ΔG and `p_ns` is `--background-retention`. `--capture-fraction` sets the panel's capture efficiency, not the composition of the output: composition emerges from abundance × efficiency. See [Thermodynamic scoring](../explanation/thermodynamic-scoring.md).
+Each fragment is retained with probability `1 - (1 - p_ns) * (1 - f * p_bound)`, where `p_bound = 1 - prod(1 - theta_i)` over the probes overlapping it, `theta` is Langmuir occupancy from the duplex ΔG, `f` is `--capture-fraction` and `p_ns` is `--background-retention`. `--capture-fraction` sets the panel's capture efficiency, not the composition of the output: composition emerges from abundance × efficiency. See [Thermodynamic scoring](../explanation/thermodynamic-scoring.md).
 
 Fragment lengths follow a truncated normal distribution clamped to [min, max]. Fragments are named `{seq_id}_fragment_{n} start={pos} length={len}`.
 

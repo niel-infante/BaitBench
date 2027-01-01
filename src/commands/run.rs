@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::cleanup;
+use crate::thermodynamics::DuplexChemistry;
 use crate::cli::{OutputFormat, ReportMode};
 use crate::commands::sequence::ReadSimulator;
 use crate::commands::{
@@ -41,6 +42,7 @@ pub struct RunArgs<'a> {
     pub hybridization_temperature: f64,
     /// Na+ concentration in molar (converted from CLI mM)
     pub na_conc_m: f64,
+    pub chemistry: DuplexChemistry,
     pub capture_fraction: f64,
     pub background_retention: Option<f64>,
     pub probe_concentration: Option<f64>,
@@ -396,6 +398,7 @@ pub fn execute(args: &RunArgs) -> Result<()> {
         aligner: args.probe_aligner,
         hybridization_temperature: args.hybridization_temperature,
         na_conc_m: args.na_conc_m,
+        chemistry: args.chemistry,
         seed: args.seed,
         output: &prefixed_join(outdir, pfx, "fragments.fa"),
         fragment_length_mean: args.fragment_length_mean,

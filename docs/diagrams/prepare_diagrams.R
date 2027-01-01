@@ -1068,9 +1068,10 @@ digraph {
   // ── RETENTION ─────────────────────────────────────────────────────────────
   weight [shape=box, fillcolor='#0B5345', fontcolor='white',
           label=<<B>Fragment Retention</B><BR/>
-          <FONT POINT-SIZE='9'>p_retain = 1 − (1 − p_ns) · Π (1 − θ<SUB>i</SUB>)<BR/>
-          over the probes i overlapping the fragment<BR/>
-          Affinity and probe density compound here</FONT>>]
+          <FONT POINT-SIZE='9'>p_bound = 1 − Π (1 − θ<SUB>i</SUB>) over the probes i overlapping it<BR/>
+          p_spec = f · p_bound&#160;&#160;&#160;(f = --capture-fraction)<BR/>
+          p_retain = 1 − (1 − p_ns) · (1 − p_spec)<BR/>
+          Affinity and probe density compound in p_bound</FONT>>]
 
   // ── EDGES ─────────────────────────────────────────────────────────────────
   alignment -> stacking   [label=<<FONT POINT-SIZE='8'>WC pair stream</FONT>>]
@@ -1146,7 +1147,8 @@ digraph {
   // ── STEP 3: per-fragment retention ───────────────────────────────────────
   retain [shape=box, fillcolor='#1A5276', fontcolor='white',
           label=<<B>Retention probability</B><BR/>
-          <FONT POINT-SIZE='9'>p_retain = 1 \u2212 (1 \u2212 p_ns) \u00b7 \u03a0 (1 \u2212 \u03b8_i)<BR/>
+          <FONT POINT-SIZE='9'>p_bound = 1 \u2212 \u03a0 (1 \u2212 \u03b8_i)<BR/>
+          p_retain = 1 \u2212 (1 \u2212 p_ns) \u00b7 (1 \u2212 f \u00b7 p_bound),  f = --capture-fraction<BR/>
           over the probes i overlapping the fragment<BR/><BR/>
           A fragment escapes only if every probe fails<BR/>
           AND it is not carried over, so probe density<BR/>
@@ -1600,7 +1602,7 @@ digraph {
             label=<<B>Occupancy per hit</B><BR/><FONT POINT-SIZE='9'>&#952; = K/(1+K),<BR/>K = [probe]&#183;exp(&#8722;&#916;G/RT)</FONT>>]
 
     fs_retain [shape=box, fillcolor='#1A5276', fontcolor='white',
-               label=<<B>Retention probability</B><BR/><FONT POINT-SIZE='9'>p_retain = 1 &#8722; (1&#8722;p_ns)&#183;&#928;(1&#8722;&#952;<SUB>i</SUB>)<BR/>no probes &#8594; p_ns</FONT>>]
+               label=<<B>Retention probability</B><BR/><FONT POINT-SIZE='9'>p_bound = 1 &#8722; &#928;(1&#8722;&#952;<SUB>i</SUB>)<BR/>p_retain = 1 &#8722; (1&#8722;p_ns)&#183;(1&#8722;f&#183;p_bound)<BR/>no probes &#8594; p_ns</FONT>>]
 
     fs_profile [shape=box, fillcolor='#154360', fontcolor='white',
                 label=<<B>Piecewise-constant profile</B><BR/><FONT POINT-SIZE='9'>runs of constant p_retain per reference<BR/>retention mass M = &#931; p_retain</FONT>>]

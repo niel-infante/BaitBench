@@ -61,10 +61,12 @@ The core step. Probes are aligned to the reference, each alignment is turned int
 Probes are placed by the built-in seed-and-extend aligner (or minimap2/blast, via `--probe-aligner`). In thermodynamic mode (the default), each alignment is scored with the SantaLucia nearest-neighbor model to compute ΔG, which becomes an occupancy `θ = K/(1+K)` under the Langmuir isotherm. Every fragment then has a single retention probability
 
 ```
-p_retain = 1 − (1 − p_ns) · Π (1 − θ_i)
+p_bound  = 1 − Π (1 − θ_i)          over the probes overlapping the fragment
+p_spec   = capture_fraction · p_bound
+p_retain = 1 − (1 − p_ns) · (1 − p_spec)
 ```
 
-over the probes overlapping it, where `p_ns` is non-specific carryover (`--background-retention`). A fragment covered by no probe reduces to `p_ns`; one covered by several gets each probe's independent chance, so probe density compounds.
+where `p_ns` is non-specific carryover (`--background-retention`). `p_bound` is the chance at least one probe is holding the fragment; `--capture-fraction` is the chance it then survives wash and elution. A fragment covered by no probe reduces to `p_retain = p_ns`; one covered by several gets each probe's independent chance, so probe density compounds. See [Thermodynamic scoring](thermodynamic-scoring.md) for how `p_bound` is computed.
 
 There is no quota: `--capture-fraction` sets how efficiently the panel pulls down material it has probes for, and the **composition of the output emerges** from abundance × efficiency. That is what lets a dilution series titrate and keeps `--distractor-fraction` meaningful across its whole range. The realized yield, on-target fraction and enrichment are computed analytically and written to `fragments.model_stats.tsv`, with per-reference efficiency in `fragments.retention.tsv`.
 

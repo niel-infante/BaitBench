@@ -36,7 +36,7 @@ use std::path::Path;
 use crate::alignment::cigar::{cigar_ref_len, expand_cigar, CigarOp};
 use crate::alignment::probe_cache::Placement;
 use crate::sampling::{FragmentLengthParams, FragmentLengthShape};
-use crate::thermodynamics::{delta_g, langmuir_occupancy, min_window_delta_g, ThermoModel};
+use crate::thermodynamics::{DuplexChemistry, delta_g, langmuir_occupancy, min_window_delta_g, ThermoModel};
 
 /// Simulate mode — controls how probe hit scores are computed.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -418,6 +418,26 @@ pub fn write_fragments(fragments: &[(String, String)], output: &Path) -> Result<
 /// long duplex frays rather than melting as a unit, so the global sum makes occupancy a
 /// step function in identity — at 58 °C a perfect 120-mer and a 9-mismatch one differ
 /// by 22.8 kcal/mol, 10^15 in K. See `min_window_delta_g`.
+/// Re-express reference-oriented aligned pairs in the probe molecule's own 5'→3'
+/// direction, for a probe that matched as its reverse complement.
+///
+/// Reverse the column order and complement both sides. Complementing both preserves
+/// every match and mismatch — `is_wc(comp a, comp b) == is_wc(a, b)` — so only the
+/// reading direction and strand identity change, which is exactly what an asymmetric
+/// nearest-neighbour table needs.
+fn probe_orientation(pairs: &[(u8, u8)]) -> Vec<(u8, u8)> {
+    pairs
+        .iter()
+        .rev()
+        .map(|&(probe_b, partner_b)| {
+            (
+                wc_complement_base(probe_b),
+                wc_complement_base(partner_b),
+            )
+        })
+        .collect()
+}
+
 pub fn score_placements(
     placements: &[Placement],
     mode: SimulateMode,
@@ -426,14 +446,35 @@ pub fn score_placements(
 ) -> HashMap<String, Vec<ProbeHit>> {
     let mut hits_by_probe: HashMap<String, Vec<ProbeHit>> = HashMap::new();
     for p in placements {
+        // `pairs` is stored in REFERENCE orientation, so for a minus-strand hit the
+        // probe side holds the reverse complement of the actual probe molecule.
+        //
+        // That is harmless for DNA:DNA, whose nearest-neighbour table is
+        // reverse-complement symmetric by construction — ΔG(XY) = ΔG(comp Y, comp X) —
+        // and `reverse_strand_hit_scores_like_its_forward_equivalent` pins that.
+        //
+        // It is NOT harmless for RNA:DNA. That table is asymmetric: rAA/dTT and rUU/dAA
+        // differ by 0.8 kcal/mol per step. Scoring a minus-strand RNA probe in reference
+        // orientation reads a purine-rich bait as pyrimidine-rich and vice versa, which
+        // is the same transposition error the table's own orientation test guards
+        // against, reintroduced one layer up. It would bite hard on a panel like CATCH's
+        // V-WAfr, which ships the reverse complement of every probe.
+        let oriented;
+        let pairs = if model.chemistry == DuplexChemistry::RnaDna && p.reverse {
+            oriented = probe_orientation(&p.pairs);
+            &oriented
+        } else {
+            &p.pairs
+        };
+
         let dg = match mode {
             // `pairs` already holds the base the probe binds, so this is the whole of
             // the per-run work.
             SimulateMode::Thermodynamic => {
                 if melting_window == 0 {
-                    delta_g(&p.pairs, model)
+                    delta_g(pairs, model)
                 } else {
-                    min_window_delta_g(&p.pairs, melting_window, model)
+                    min_window_delta_g(pairs, melting_window, model)
                 }
             }
             SimulateMode::Simple => SIMPLE_DG,
@@ -487,8 +528,10 @@ pub const DEFAULT_PROBE_CONCENTRATION: f64 = 0.135_34;
 
 /// Pairs in the cooperative melting unit, used when `--melting-window` is not given.
 ///
-/// 10 bp is the canonical DNA nucleation length, and is independently where the fit to
-/// measured per-locus capture is best. Using the whole duplex instead makes occupancy a
+/// A fitted constant, not a physical one. It is where the fit to measured per-locus
+/// capture is best on two independent datasets, sharply so. An earlier comment called
+/// 10 bp "the canonical DNA nucleation length"; that is not right — the nucleation
+/// literature puts the critical nucleus near 1-3 bp and concerns the association rate. Using the whole duplex instead makes occupancy a
 /// step function in identity: at 58 °C a perfect 120-mer and a 9-mismatch one differ by
 /// 22.8 kcal/mol, 10^15 in K, so every probe either saturates or vanishes.
 pub const DEFAULT_MELTING_WINDOW: usize = 10;
@@ -2101,6 +2144,50 @@ mod tests {
         let rev = aligned_pairs(&oriented, REF.as_bytes(), 4, "20M");
         let m = model();
         assert_eq!(delta_g(&fwd, &m), delta_g(&rev, &m));
+    }
+
+    /// Under RNA:DNA the reverse-strand path must score the probe's OWN sequence.
+    ///
+    /// The DNA test above asserts that a minus-strand hit scores like its forward
+    /// equivalent, which holds because the DNA table is reverse-complement symmetric.
+    /// The Sugimoto table is not, so that invariant becomes a bug: scoring a
+    /// minus-strand RNA probe in reference orientation reads a purine-rich bait as a
+    /// pyrimidine-rich one. `score_placements` re-orients such placements.
+    ///
+    /// A purine-rich probe is used deliberately — for a self-complementary or balanced
+    /// sequence the two orientations coincide and the test could not fail.
+    #[test]
+    fn rna_dna_reverse_strand_scores_the_actual_probe_strand() {
+        use crate::alignment::probe_cache::Placement;
+        use crate::thermodynamics::DuplexChemistry;
+
+        let region = b"AGAGGAAGAGGAAGAGGAAG"; // purine-rich on the plus strand
+        let reference: Vec<u8> = region.to_vec();
+        let pairs = aligned_pairs(region, &reference, 0, "20M");
+
+        let rna = ThermoModel::with_chemistry(65.0, 0.05, DuplexChemistry::RnaDna);
+
+        let fwd = Placement {
+            probe_name: "fwd".into(), seq_id: "r".into(), start: 0, end: 20,
+            reverse: false, pairs: pairs.clone(),
+        };
+        // Same alignment columns, but the probe molecule is the minus strand: its own
+        // 5'->3' sequence is the reverse complement, which is pyrimidine-rich.
+        let rev = Placement {
+            probe_name: "rev".into(), seq_id: "r".into(), start: 0, end: 20,
+            reverse: true, pairs,
+        };
+
+        let scored = score_placements(&[fwd, rev], SimulateMode::Thermodynamic, &rna, 0);
+        let dg_fwd = scored["fwd"][0].dg;
+        let dg_rev = scored["rev"][0].dg;
+
+        assert!(
+            dg_fwd < dg_rev - 1.0,
+            "the purine-rich strand must bind more tightly than its pyrimidine-rich \
+             complement under RNA:DNA (fwd {dg_fwd:.2}, rev {dg_rev:.2}); if these are \
+             equal, reverse-strand placements are being scored in reference orientation"
+        );
     }
 
     /// Soft clips consume query without pairing, so a clipped alignment must not shift

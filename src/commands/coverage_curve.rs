@@ -5,6 +5,7 @@ use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 
 use crate::alignment::coverage;
+use crate::thermodynamics::DuplexChemistry;
 use crate::cleanup;
 use crate::cli::ReportMode;
 use crate::commands::report::{rmd_output_path, substitute_rmd_params};
@@ -39,6 +40,7 @@ pub struct CoverageCurveArgs<'a> {
     pub temp_values: Vec<f64>, // hybridization temperature values (1+ entries)
     /// Na+ concentration in molar (converted from CLI mM)
     pub na_conc_m: f64,
+    pub chemistry: DuplexChemistry,
     // Pipeline params
     pub num_fragments: usize,
     pub read_length: usize,
@@ -666,6 +668,7 @@ fn run_simulate(
         aligner: args.probe_aligner,
         hybridization_temperature,
         na_conc_m: args.na_conc_m,
+        chemistry: args.chemistry,
         seed: args.seed,
         output: &prefixed_join(sim_dir, pfx, "fragments.fa"),
         fragment_length_mean: args.fragment_length_mean,

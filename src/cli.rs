@@ -138,6 +138,14 @@ pub enum Commands {
         #[arg(long, default_value = "50.0", hide = true)]
         salt_concentration: f64,
 
+        /// Probe chemistry: dna-dna (SantaLucia 1998) or rna-dna (Sugimoto 1995).
+        /// Set rna-dna for baits made by in vitro transcription of an oligo pool.
+        /// Hybrid stability is sequence-dependent rather than uniformly higher —
+        /// purine-rich baits bind more tightly, pyrimidine-rich ones less — so scoring
+        /// an RNA panel as DNA re-ranks probes, it does not just rescale them.
+        #[arg(long, value_enum, default_value = "dna-dna")]
+        duplex_chemistry: DuplexChemistryArg,
+
         /// Capture efficiency (0.0–1.0): the fraction of probe-bound fragments that
         /// survive wash and elution into the library.
         ///
@@ -572,6 +580,14 @@ pub enum Commands {
         // most hybridization capture protocols. Exposed via CLI for reproducibility.
         #[arg(long, default_value = "50.0", hide = true)]
         salt_concentration: f64,
+
+        /// Probe chemistry: dna-dna (SantaLucia 1998) or rna-dna (Sugimoto 1995).
+        /// Set rna-dna for baits made by in vitro transcription of an oligo pool.
+        /// Hybrid stability is sequence-dependent rather than uniformly higher —
+        /// purine-rich baits bind more tightly, pyrimidine-rich ones less — so scoring
+        /// an RNA panel as DNA re-ranks probes, it does not just rescale them.
+        #[arg(long, value_enum, default_value = "dna-dna")]
+        duplex_chemistry: DuplexChemistryArg,
 
         /// Random seed
         #[arg(short, long)]
@@ -1483,6 +1499,14 @@ pub enum Commands {
         #[arg(long, default_value = "50.0", hide = true)]
         salt_concentration: f64,
 
+        /// Probe chemistry: dna-dna (SantaLucia 1998) or rna-dna (Sugimoto 1995).
+        /// Set rna-dna for baits made by in vitro transcription of an oligo pool.
+        /// Hybrid stability is sequence-dependent rather than uniformly higher —
+        /// purine-rich baits bind more tightly, pyrimidine-rich ones less — so scoring
+        /// an RNA panel as DNA re-ranks probes, it does not just rescale them.
+        #[arg(long, value_enum, default_value = "dna-dna")]
+        duplex_chemistry: DuplexChemistryArg,
+
         /// Num-sequences values to sweep (space-separated). Conflicts with --num-sequences.
         #[arg(long, num_args = 1.., conflicts_with = "num_sequences")]
         num_sequences_values: Option<Vec<usize>>,
@@ -1794,6 +1818,17 @@ pub enum SimulateMode {
     Thermodynamic,
     /// One shared occupancy for every placed probe — no temperature dependency
     Simple,
+}
+
+/// Which duplex the probe forms with the target.
+#[derive(Clone, Copy, ValueEnum, Debug, PartialEq, Eq, Default)]
+pub enum DuplexChemistryArg {
+    /// DNA probe against a DNA target — SantaLucia (1998). The default.
+    #[default]
+    DnaDna,
+    /// RNA probe against a DNA target — Sugimoto (1995). Use for baits made by in
+    /// vitro transcription of an oligo pool.
+    RnaDna,
 }
 
 #[derive(Clone, Copy, ValueEnum, Debug, PartialEq, Eq, Default)]

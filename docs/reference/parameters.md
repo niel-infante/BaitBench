@@ -113,6 +113,7 @@ These calibrate the CT-to-fraction conversion. Only used when `--ct` is specifie
 |-----------|------|---------|-------------|
 | Simulate mode | `--simulate-mode` | thermodynamic | `thermodynamic` (per-site occupancy from SantaLucia TNN ΔG) or `simple` (one shared occupancy for every placed probe, no temperature dependency) |
 | Hybridisation temperature | `--hybridization-temperature` | 70.0 | Hybridisation temperature in °C. Only used in thermodynamic mode. |
+| Duplex chemistry | `--duplex-chemistry` | dna-dna | `dna-dna` (SantaLucia 1998) or `rna-dna` (Sugimoto 1995). Set `rna-dna` for baits made by in vitro transcription of an oligo pool — a large share of commercial panels. Hybrid stability is sequence-dependent rather than uniformly higher: purine-rich baits bind more tightly, pyrimidine-rich ones less, so this re-ranks probes rather than rescaling them. **Do not compare runs that used different chemistries**: `--probe-concentration` and the salt correction are both DNA calibrations, so the two are not yet on a common scale. See [RNA probe chemistry](#rna-probe-chemistry). |
 | Capture fraction | `--capture-fraction` | 0.5 | Capture efficiency (0.0–1.0): of the fragments carrying enough of a probe's target site, the fraction the probes pull down. A preset over probe concentration — see [Capture efficiency is not output composition](#capture-efficiency-is-not-output-composition). |
 | Background retention | `--background-retention` | 0.001 | Probability that a fragment overlapping no probe is retained anyway (`p_ns`). Washing is imperfect; in a library that is mostly off-target this, not capture, supplies most of the background reads, and it sets how much enrichment the capture achieves. Also available on `coverage-curve`. |
 
@@ -574,3 +575,21 @@ Derived efficiency: `E = (f1/f2)^(1/(CT2 - CT1)) - 1`. The derived value is logg
 - **Match your experimental system.** Use empirical CT-to-fraction data to set calibration parameters.
 - **Sweep CT values.** Use `coverage-curve --ct-values 20 25 30` to find the limit of detection.
 - **Remember the log scale.** Each 1-CT unit is a ~2× change; a 10-CT range spans ~1000×.
+
+### RNA probe chemistry
+
+`--duplex-chemistry rna-dna` scores probe-target duplexes with the Sugimoto et al.
+(1995) RNA:DNA hybrid parameters instead of SantaLucia DNA:DNA. Use it whenever the
+baits are RNA — anything produced by T7 in vitro transcription of a synthesised oligo
+pool, which includes most myBaits-style panels.
+
+Hybrid stability is **not** uniformly higher than DNA:DNA. It depends on the purine
+content of the RNA strand: at 65 degC over a 16-mer, a (AG)n bait binds about
+4 kcal/mol more tightly than the equivalent DNA bait, while a (CT)n bait binds about
+3 kcal/mol less tightly. Switching chemistry therefore re-ranks a panel by composition.
+
+**Within one chemistry the ranking is sound; across chemistries the scale is not yet
+calibrated.** `--probe-concentration` was fitted on DNA:DNA data and the Owczarzy salt
+correction is DNA-derived, while Sugimoto's parameters are referenced to 1 M NaCl. On a
+dataset containing both DNA and RNA panels this leaves the two families offset by about
+an order of magnitude. Score each chemistry separately until that is resolved.

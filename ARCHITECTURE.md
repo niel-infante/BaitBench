@@ -58,7 +58,7 @@ src/
 │                        # (2-bit CSR k-mer index over the PROBES, not the reference, so memory
 │                        # scales with the panel), find_local_hits, Kadane best-segment extension.
 │                        # Places partial matches that read mappers discard. Not a BLAST clone.
-├── thermodynamics.rs    # SantaLucia (1998) nearest-neighbor TNN model: delta_g(), langmuir_occupancy()
+├── thermodynamics.rs    # SantaLucia (1998) DNA:DNA + Sugimoto (1995) RNA:DNA TNN model: delta_g(), langmuir_occupancy()
 ├── commands/
 │   ├── run.rs           # Full pipeline orchestrator (steps 1-7 + report)
 │   ├── prepare.rs       # Combine FASTAs, generate weights, write ID lists
@@ -193,7 +193,8 @@ Every command module exports an `Args` struct and an `execute(&Args) -> Result<(
 
 ### Thermodynamics (`thermodynamics.rs`)
 
-- `ThermoModel { temp_c: f64, na_conc_m: f64 }` — parameter struct for hybridization temperature (°C) and Na+ concentration (molar); constructed via `ThermoModel::new(temp_c, na_conc_m)` from `--hybridization-temperature` and `--salt-concentration` (mM→M)
+- `ThermoModel { temp_c: f64, na_conc_m: f64, chemistry: DuplexChemistry }` — parameter struct for hybridization temperature (°C), Na+ concentration (molar) and probe chemistry; `ThermoModel::new(temp_c, na_conc_m)` yields DNA:DNA, `ThermoModel::with_chemistry(..)` sets it from `--duplex-chemistry`
+- `DuplexChemistry { DnaDna, RnaDna }` — `DnaDna` (default) uses SantaLucia (1998); `RnaDna` uses Sugimoto et al. (1995) `NN_TABLE_RNA_DNA` + a single `INIT_RNA_DNA` term. For RNA baits (in vitro transcribed oligo pools)
 - `delta_g(aligned_pairs: &[(u8,u8)], model: &ThermoModel) -> f64` — SantaLucia (1998) nearest-neighbor free energy in kcal/mol; three contributions:
   1. NN stacking energy (SkipStacking: mismatches break stacking chain)
   2. Initiation terms (SantaLucia 1998 Table 2): AT (+2.3/+4.1) or GC (+0.1/−2.8) applied once per terminal WC pair, **only when at least one stacking step exists** (see design note below)
@@ -203,6 +204,28 @@ Every command module exports an `Args` struct and an `execute(&Args) -> Result<(
 - `occupancy_from_ln_k(ln_k: f64) -> f64` — logistic of ln K, tails guarded at ±60; K itself overflows f64 for a well-matched probe
 
 #### Thermodynamic model design notes
+
+**RNA:DNA hybrids and strand orientation.** The Sugimoto table is **not**
+reverse-complement symmetric — a hybrid duplex is asymmetric, so all 16 steps are
+independent and `rXY/dWZ` differs from `rWZ/dXY`. Two consequences:
+
+1. `NN_TABLE_RNA_DNA` is indexed by the **RNA (probe) dinucleotide, 5'→3'**. Transposing
+   it is silent (every ΔG stays negative) but swaps purine- and pyrimidine-rich baits.
+   `rna_dna_table_is_not_transposed` pins the orientation against the physical result
+   that purine-rich RNA forms the more stable hybrid (ΔG37 −1.01 for rAA/dTT vs −0.21
+   for rUU/dAA).
+2. `aligned_pairs` stores the probe in **reference** orientation. Under DNA:DNA that is
+   deliberately relied on, since RC symmetry makes a minus-strand hit score identically.
+   Under RNA:DNA it is a bug, so `thermo_sim::score_placements` re-orients minus-strand
+   placements via `probe_orientation()` (reverse the columns, complement both sides —
+   which preserves every match and mismatch).
+
+Hybrids are **not** uniformly more stable than DNA:DNA; stability tracks the RNA
+strand's purine content and moves in both directions (≈ −4 kcal/mol for (AG)n, ≈ +3 for
+(CT)n at 65 °C over a 16-mer). Mismatches under `RnaDna` reuse the DNA internal-mismatch
+table, as no hybrid set is published. `--probe-concentration` and the salt correction are
+both DNA calibrations, so **runs using different chemistries are not on a common scale**;
+see `improvements/rna-dna-thermodynamics.md`.
 
 **Occupancy semantics.** ΔG becomes a *probability* via the Langmuir isotherm, not a relative weight. θ is bounded in [0,1], saturates for strong binders (so capture cannot be manufactured for absent template), and depends on probe concentration — the quantity `--capture-fraction` back-solves. In the weak-binding limit (K ≪ 1) θ ≈ K ∝ exp(-ΔG/RT), so this generalises Boltzmann weighting.
 

@@ -28,6 +28,7 @@ use commands::{
 use io_utils::resolve_sample_arg;
 use probes::{catch, syotti};
 use sampling::thermo_sim::SimulateMode as ThSimMode;
+use thermodynamics::DuplexChemistry;
 use sequence::ReadSimulator;
 
 /// Default distractor fraction when neither --distractor-fraction nor --ct is specified.
@@ -287,6 +288,7 @@ fn main() -> Result<()> {
             probe_aligner,
             hybridization_temperature,
             salt_concentration,
+            duplex_chemistry,
             capture_fraction,
             background_retention,
             probe_concentration,
@@ -382,6 +384,10 @@ fn main() -> Result<()> {
                 simulate_mode: sim_mode,
                 hybridization_temperature,
                 na_conc_m: salt_concentration / 1000.0,
+                chemistry: match duplex_chemistry {
+                    cli::DuplexChemistryArg::DnaDna => DuplexChemistry::DnaDna,
+                    cli::DuplexChemistryArg::RnaDna => DuplexChemistry::RnaDna,
+                },
                 capture_fraction,
                 background_retention,
                 probe_concentration,
@@ -481,6 +487,7 @@ fn main() -> Result<()> {
             probe_aligner,
             hybridization_temperature,
             salt_concentration,
+            duplex_chemistry,
             seed,
             output,
             fragment_length_mean,
@@ -513,6 +520,10 @@ fn main() -> Result<()> {
                 aligner: probe_aligner,
                 hybridization_temperature,
                 na_conc_m: salt_concentration / 1000.0,
+                chemistry: match duplex_chemistry {
+                    cli::DuplexChemistryArg::DnaDna => DuplexChemistry::DnaDna,
+                    cli::DuplexChemistryArg::RnaDna => DuplexChemistry::RnaDna,
+                },
                 seed,
                 output: &output,
                 fragment_length_mean,
@@ -950,6 +961,7 @@ fn main() -> Result<()> {
             hybridization_temperature_values,
             hybridization_temperature,
             salt_concentration,
+            duplex_chemistry,
             num_sequences_values,
             num_sequences,
             num_fragments,
@@ -1066,6 +1078,10 @@ fn main() -> Result<()> {
                 simulate_mode: sim_mode,
                 temp_values: resolved_temp_values,
                 na_conc_m: salt_concentration / 1000.0,
+                chemistry: match duplex_chemistry {
+                    cli::DuplexChemistryArg::DnaDna => DuplexChemistry::DnaDna,
+                    cli::DuplexChemistryArg::RnaDna => DuplexChemistry::RnaDna,
+                },
                 num_fragments,
                 read_length,
                 seed,

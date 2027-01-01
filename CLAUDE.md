@@ -84,7 +84,7 @@ genomes.fa + targets.fa + distractors.fa [+ sample.tsv] [+ mapping.tsv]
 | `src/cli.rs` | Subcommand and argument definitions |
 | `src/commands/run.rs` | Full pipeline orchestrator |
 | `src/commands/prepare.rs` | Combines references, generates weights, writes ID lists; genome mode: two references + sample-target-map |
-| `src/thermodynamics.rs` | SantaLucia (1998) nearest-neighbor TNN model: `ThermoModel` struct (temp_c, na_conc_m), `delta_g()` (stacking + internal-mismatch params + initiation terms + Owczarzy salt correction), `langmuir_occupancy()` / `ln_k_unit_conc()` / `occupancy_from_ln_k()` |
+| `src/thermodynamics.rs` | Nearest-neighbor TNN model: `ThermoModel` struct (temp_c, na_conc_m, chemistry), `DuplexChemistry {DnaDna, RnaDna}`, `delta_g()` (stacking + internal-mismatch params + initiation terms + Owczarzy salt correction), `langmuir_occupancy()` / `ln_k_unit_conc()` / `occupancy_from_ln_k()`. DNA:DNA from SantaLucia (1998); RNA:DNA from Sugimoto (1995) via `--duplex-chemistry rna-dna`, for in-vitro-transcribed RNA baits. The hybrid table is asymmetric, so it is indexed by the RNA (probe) dinucleotide and minus-strand placements are re-oriented in `score_placements` — see `improvements/rna-dna-thermodynamics.md`. Chemistries are not on a common scale: `[probe]` and the salt correction are DNA calibrations |
 | `src/commands/simulate.rs` | Probe-biased fragment simulation by per-fragment retention; back-solves probe concentration from `--capture-fraction`, writes `fragments.model_stats.tsv` and `fragments.retention.tsv`. `--probe-aligner {seed-extend,minimap2,blast}` selects how probes are placed on the reference before scoring. Default `seed-extend` is a built-in ungapped **local** seed-and-extend (`src/alignment/seed_extend.rs`) that reports partial placements — probe binding is local, and read mappers discard partial matches. On a divergent panel it places 77/228 probes vs blast 74 and minimap2 21, while being ~85x faster than blast. Not a BLAST reimplementation (no gapped extension, E-values, scoring matrices or masking). Reports the fraction of probes placed. |
 | `src/sampling/thermo_sim.rs` | ProbeHit (carries ΔG), SimulateMode, load_probe_hits / _blast / probe_hits_seed_extend, the retention model (sweep_retention, build_retention_profile, build_profiles, capture_efficiency_at, solve_probe_concentration, retention_stats, sample_retention_fragments), write_retention_report, write_fragments |
 | `src/commands/sequence.rs` | Simulate sequencing: dispatches `ReadSimulator` enum (perfect/art/badread; badread profiles ont/ont-2020/pacbio/**pacbio-hifi**, with `--read-identity` controlling how many errors rather than what kind — badread's default 95,99,2.5 is CLR-grade whatever the error model); `art_modern.rs` handles read renaming via SAM RNAME field; `badread.rs` via the `{ref_name},{start}-{end}` field in read descriptions (header format verified compatible with Badread v0.6.0, including multi-component/chimeric reads) and passes `--threads` when the installed Badread is >=0.6.0, warning rather than failing on older ones — Badread is Rust from v0.5.0, measured 55x single-threaded and 193x on 8 threads against the Python version; `check_reads_generated()` bails if a simulator produces 0 reads from non-empty input instead of silently passing an empty file downstream (art_modern's `--parallel` default of "all CPUs" divides `--coverage-depth` across threads/strands and can drop short-fragment output to 0 — BaitBench pins `--parallel` to `--threads` to avoid this by default) |
@@ -194,11 +194,16 @@ Implementation: `src/alignment/probe_cache.rs`.
 Fragments are selected by **per-fragment retention**, not by a quota:
 
 ```
-p_retain(f) = 1 − (1 − p_ns) · Π_i (1 − θ_i)
+p_bound(f)  = 1 − Π_i (1 − θ_i)
+p_spec(f)   = capture_fraction · p_bound(f)
+p_retain(f) = 1 − (1 − p_ns) · (1 − p_spec(f))
 ```
 
 over the probes `i` overlapping fragment `f`, where `θ_i = K/(1+K)` is Langmuir
-occupancy (`K = [probe]·exp(−ΔG/RT)`) and `p_ns` is `--background-retention`
+occupancy (`K = [probe]·exp(−ΔG/RT)`). `p_bound` is the chance at least one probe holds
+the fragment; `--capture-fraction` is the chance it then survives wash and elution, and
+being a single multiplier applied after `p_bound` it cannot reshape relative capture
+between loci. `p_ns` is `--background-retention`
 (available on `run`, `simulate` and `coverage-curve`; default defined once as
 `thermo_sim::DEFAULT_BACKGROUND_RETENTION` and resolved from `Option<f64>` at a single
 point in `simulate.rs`, the same pattern as `--probe-concentration`).

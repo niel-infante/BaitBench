@@ -6,7 +6,7 @@ use crate::external::{blastn, minimap2};
 use crate::fasta;
 use crate::sampling::thermo_sim::SimulateMode;
 use crate::sampling::{thermo_sim, weights, FragmentLengthParams};
-use crate::thermodynamics::ThermoModel;
+use crate::thermodynamics::{DuplexChemistry, ThermoModel};
 
 pub struct SimulateArgs<'a> {
     pub reference: &'a Path,
@@ -38,6 +38,7 @@ pub struct SimulateArgs<'a> {
     /// Na+ concentration in molar (e.g. 0.05 for 50 mM); thermodynamic mode only.
     /// SantaLucia (1998) tables assume 1 M; other values apply an entropy correction.
     pub na_conc_m: f64,
+    pub chemistry: DuplexChemistry,
     pub seed: Option<u64>,
     pub output: &'a Path,
     pub fragment_length_mean: f64,
@@ -95,7 +96,11 @@ pub fn execute(args: &SimulateArgs) -> Result<()> {
         ProbeAligner::SeedExtend => "seed-extend",
         ProbeAligner::Blast => "blast",
     };
-    let thermo_model = ThermoModel::new(args.hybridization_temperature, args.na_conc_m);
+    let thermo_model = ThermoModel::with_chemistry(
+        args.hybridization_temperature,
+        args.na_conc_m,
+        args.chemistry,
+    );
 
     // Parsed once and reused: for the cache key below and for the alignment-rate
     // report further down.
@@ -252,7 +257,10 @@ pub fn execute(args: &SimulateArgs) -> Result<()> {
 
     // --- Step 3: Build the retention model ---
     //
-    // One probability per fragment, p_retain = 1 - (1 - p_ns) * prod_i (1 - theta_i),
+    // One probability per fragment, built in three steps:
+    //     p_bound  = 1 - prod_i (1 - theta_i)   over the probes overlapping it
+    //     p_spec   = capture_fraction * p_bound
+    //     p_retain = 1 - (1 - p_ns) * (1 - p_spec)
     // integrated exactly over each reference because it is piecewise constant in
     // position. Composition emerges from abundance x efficiency instead of being
     // imposed as a quota, which is what makes a dilution series titrate and what keeps
